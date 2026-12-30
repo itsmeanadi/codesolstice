@@ -35,8 +35,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const pushToast = useCallback(
     (message: string, tone: ToastTone = "info") => {
       const id = nextId.current++;
-      setItems((prev) => [...prev.slice(-3), { id, message, tone }]);
-      window.setTimeout(() => dismiss(id), 4500);
+      setItems((prev) => [...prev.slice(-1), { id, message, tone }]);
+      window.setTimeout(() => dismiss(id), 3200);
     },
     [dismiss],
   );
@@ -47,7 +47,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="pointer-events-none fixed right-4 bottom-4 left-4 z-50 flex flex-col items-end gap-2 sm:left-auto sm:w-full sm:max-w-sm"
+        className="pointer-events-none fixed bottom-4 left-1/2 z-50 flex w-full max-w-sm -translate-x-1/2 flex-col items-center gap-2 px-4"
       >
         {items.map((item) => (
           <div

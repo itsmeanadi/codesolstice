@@ -16,6 +16,8 @@ from app.core.config import Settings
 from app.models import User
 from app.schemas.projects import ProjectDetailResponse
 from app.schemas.workflow import (
+    AssistantRequest,
+    AssistantResponse,
     AssumptionAnnotationRequest,
     ChallengeRequest,
     ChallengeResponse,
@@ -321,3 +323,19 @@ def get_project_report(
     db: Session = Depends(get_db_session),
 ) -> ReportResponse:
     return report_service.build_project_report(db, user.id, project_id)
+
+
+# --- Side-pane AI Copilot ---
+@router.post(
+    "/assistant",
+    response_model=AssistantResponse,
+    dependencies=[Depends(verify_csrf), Depends(enforce_ai_rate_limit)],
+)
+def post_assistant_message(
+    project_id: UUID,
+    payload: AssistantRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> AssistantResponse:
+    return stages_service.ask_assistant(db, settings, user.id, project_id, payload)

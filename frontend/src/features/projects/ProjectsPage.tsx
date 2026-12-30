@@ -142,7 +142,8 @@ export function ProjectsPage() {
             Projects
           </h1>
           <p className="mt-1.5 text-[15px] text-ink-500">
-            Open an active thinking session or bring a new idea through all five stages.
+            Each project saves one idea across all five stages. Click Open to resume where you left
+            off, or click Start thinking to begin a new session.
           </p>
         </div>
         <Button size="lg" onClick={() => setCreateOpen(true)} className="w-full sm:w-auto">
@@ -163,7 +164,7 @@ export function ProjectsPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search projects by title or prompt..."
+            placeholder="Search by project title or original idea..."
             aria-label="Search projects"
             className="bs-input py-2.5 pr-3.5 pl-10 text-[14.5px]"
           />
@@ -193,11 +194,11 @@ export function ProjectsPage() {
       {!loading && !error && projects.length === 0 && (
         <EmptyState
           icon={<Compass className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
-          title="A rough idea is enough to begin."
+          title="Start your first thinking session."
           description={
             search.trim()
-              ? "No projects match that search. Clear the filter or start a new thinking session."
-              : "Start your first session and Brainstorm will guide you through Understand, Explore, Challenge, Decide, and Execute."
+              ? "No projects match that search. Clear the filter or start a new session."
+              : "Click below to write down a rough idea. Brainstorm opens Stage 1 (Understand) and walks you step by step toward a concrete action plan."
           }
           action={
             <Button size="lg" onClick={() => setCreateOpen(true)}>
@@ -243,7 +244,7 @@ export function ProjectsPage() {
                       </button>
                       {sample && (
                         <p className="mt-1 text-xs font-medium text-ink-500">
-                          Walkthrough example · pre-filled across all 5 stages
+                          Example project · click Open to tour all 5 finished stages
                         </p>
                       )}
                     </div>

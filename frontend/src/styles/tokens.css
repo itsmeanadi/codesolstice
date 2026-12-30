@@ -168,34 +168,36 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Consistent form input baseline */
-.bs-input {
-  width: 100%;
-  border-radius: var(--radius-control);
-  border: 1px solid #d5c9cc;
-  background-color: var(--p-surface);
-  padding: 0.625rem 0.875rem;
-  font-size: 0.9375rem;
-  line-height: 1.45;
-  color: var(--p-ink);
-  transition:
-    border-color var(--m-in) var(--ease),
-    box-shadow var(--m-in) var(--ease),
-    background-color var(--m-in) var(--ease);
-}
+/* Consistent form input baseline (layered so Tailwind utilities like pl-10 / pr-11 can override cleanly) */
+@layer components {
+  .bs-input {
+    width: 100%;
+    border-radius: var(--radius-control);
+    border: 1px solid #d5c9cc;
+    background-color: var(--p-surface);
+    padding: 0.625rem 0.875rem;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    color: var(--p-ink);
+    transition:
+      border-color var(--m-in) var(--ease),
+      box-shadow var(--m-in) var(--ease),
+      background-color var(--m-in) var(--ease);
+  }
 
-.bs-input::placeholder {
-  color: #6b6067;
-}
+  .bs-input::placeholder {
+    color: #6b6067;
+  }
 
-.bs-input:hover:not(:disabled) {
-  border-color: #b9aab0;
-}
+  .bs-input:hover:not(:disabled) {
+    border-color: #b9aab0;
+  }
 
-.bs-input:focus {
-  border-color: var(--p-accent);
-  box-shadow: 0 0 0 3px rgba(127, 24, 48, 0.1);
-  outline: none;
+  .bs-input:focus {
+    border-color: var(--p-accent);
+    box-shadow: 0 0 0 3px rgba(127, 24, 48, 0.1);
+    outline: none;
+  }
 }
 
 /* Quiet micro-interactions */
@@ -345,12 +347,13 @@
   animation: dt-settle 760ms var(--m-ease-enter) 110ms both;
 }
 
+/* Use backwards fill so transform does not persist and trap position:fixed children */
 .bs-stage-enter {
-  animation: dt-rise 260ms var(--m-ease-enter) both;
+  animation: dt-rise 260ms var(--m-ease-enter) backwards;
 }
 
 .bs-page-enter {
-  animation: dt-rise 240ms var(--m-ease-enter) both;
+  animation: dt-rise 240ms var(--m-ease-enter) backwards;
 }
 
 .bs-backdrop-in {
@@ -371,6 +374,43 @@
 
 .bs-toast-in {
   animation: bs-toast-in 220ms var(--m-ease-enter) both;
+}
+
+/* Cards emerging from the right-pane AI Copilot into the center canvas */
+@keyframes bs-ai-card-pop {
+  0% {
+    opacity: 0;
+    transform: translateX(38px) scale(0.975);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-2px) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.bs-ai-card-pop {
+  animation: bs-ai-card-pop 440ms var(--m-ease-enter) both;
+}
+
+@keyframes bs-typing-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+.bs-typing-dot {
+  animation: bs-typing-bounce 1.2s ease-in-out infinite;
 }
 
 @keyframes dt-pulse-travel {

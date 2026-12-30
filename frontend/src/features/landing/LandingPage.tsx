@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  Check,
   ChevronRight,
   Lock,
   Menu,
@@ -15,41 +14,53 @@ import { BrandMark } from "../../components/ui/BrandMark";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { ApiClientError } from "../../lib/api/client";
-import { listProjects } from "../../lib/api/projects";
+import { createProject, listProjects } from "../../lib/api/projects";
+import { InteractiveDemoStage, type DemoStageKey } from "./InteractiveDemoStage";
+import { deriveTitleFromPrompt } from "./starterIdeas";
 
 const WORKFLOW_STAGES = [
-  { key: "understand", label: "Understand", note: "Clarify context" },
-  { key: "explore", label: "Explore", note: "Diverge on options" },
-  { key: "challenge", label: "Challenge", note: "Stress-test risks" },
-  { key: "decide", label: "Decide", note: "Confirm trade-offs" },
-  { key: "execute", label: "Execute", note: "Plan next steps" },
+  { key: "understand", label: "Understand", note: "Clarify your goal" },
+  { key: "explore", label: "Explore", note: "Compare 3–4 paths" },
+  { key: "challenge", label: "Challenge", note: "Test weak spots" },
+  { key: "decide", label: "Decide", note: "Confirm your choice" },
+  { key: "execute", label: "Execute", note: "Plan next tasks" },
 ] as const;
 
-const WORKFLOW_ROWS = [
+const WORKFLOW_ROWS: readonly {
+  key: DemoStageKey;
+  num: string;
+  title: string;
+  body: string;
+}[] = [
   {
+    key: "understand",
     num: "01",
-    title: "Understand context",
-    body: "Asks one focused question at a time with Skip and Not sure options before producing an editable summary.",
+    title: "Understand your problem",
+    body: "You answer short questions one at a time (or skip any you are unsure about). Brainstorm turns your notes into an editable summary of your goal, constraints, and unknowns.",
   },
   {
+    key: "explore",
     num: "02",
-    title: "Explore directions",
-    body: "Generates 3 to 4 distinct approaches with clear reasoning, benefits, trade-offs, and prerequisites.",
+    title: "Explore distinct options",
+    body: "Get 3 to 4 different approaches with clear reasoning, benefits, trade-offs, and prerequisites. Shortlist your favorites, edit wording, or set weak fits aside.",
   },
   {
+    key: "challenge",
     num: "03",
-    title: "Challenge assumptions",
-    body: "Surfaces risks, evidence gaps, counterarguments, and practical validation tests before you commit.",
+    title: "Challenge weak spots",
+    body: "See hidden assumptions, risks, missing evidence, and direct counterarguments. High-importance assumptions come with a quick test you can run before building.",
   },
   {
+    key: "decide",
     num: "04",
-    title: "Compare trade-offs",
-    body: "Weighs up to 3 options against criteria you choose alongside qualitative best, base, and worst scenarios.",
+    title: "Decide with clear trade-offs",
+    body: "Compare up to 3 options side by side against criteria you pick, plus best, base, and worst outcomes. Nothing is finalized until you click confirm.",
   },
   {
+    key: "execute",
     num: "05",
-    title: "Plan execution",
-    body: "Turns your confirmed decision into milestones, tasks, dependencies, open questions, and Markdown export.",
+    title: "Execute your plan",
+    body: "Turn your confirmed choice into milestones, tasks, dependencies, and one clear first step. Track progress and export the entire journey as Markdown.",
   },
 ] as const;
 
@@ -160,15 +171,18 @@ export function LandingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [realLoading, setRealLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
+  const [quickStartLoading, setQuickStartLoading] = useState(false);
+  const [previewStage, setPreviewStage] = useState<DemoStageKey>("understand");
   const [error, setError] = useState<string | null>(null);
   const [demoError, setDemoError] = useState<string | null>(null);
 
   const statementRef = useRef<HTMLElement>(null);
   const securityRef = useRef<HTMLElement>(null);
+  const quickStartInputRef = useRef<HTMLInputElement>(null);
   const statementProgress = useScrollProgress(statementRef);
   const securityProgress = useScrollProgress(securityRef);
 
-  const anyEntryLoading = realLoading || demoLoading;
+  const anyEntryLoading = realLoading || demoLoading || quickStartLoading;
 
   async function ensureSession() {
     if (!user) {
@@ -194,6 +208,35 @@ export function LandingPage() {
     } finally {
       setRealLoading(false);
     }
+  }
+
+  async function handleQuickStartIdea(prompt: string, title?: string) {
+    setDemoError(null);
+    setError(null);
+    setQuickStartLoading(true);
+    try {
+      await ensureSession();
+      const created = await createProject({
+        title: title?.trim() || deriveTitleFromPrompt(prompt),
+        original_prompt: prompt.trim(),
+      });
+      setAuthOpen(false);
+      navigate(`/projects/${created.id}`);
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : "Could not start your session right now. Retry in a moment.";
+      setDemoError(msg);
+      setError(msg);
+    } finally {
+      setQuickStartLoading(false);
+    }
+  }
+
+  function jumpToDemoStage(stage: DemoStageKey) {
+    setPreviewStage(stage);
+    document.getElementById("demo")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   async function handleExploreDemo() {
@@ -309,6 +352,12 @@ export function LandingPage() {
 
           <nav aria-label="Page sections" className="hidden items-center justify-center gap-8 md:flex">
             <a
+              href="#demo"
+              className="dt-nav-link text-[14.5px] font-medium text-ink-700 hover:text-ink-950"
+            >
+              Demo
+            </a>
+            <a
               href="#workflow"
               className="dt-nav-link text-[14.5px] font-medium text-ink-700 hover:text-ink-950"
             >
@@ -392,6 +441,9 @@ export function LandingPage() {
             </button>
           </div>
           <nav className="mt-10 flex flex-col divide-y divide-border text-lg">
+            <a href="#demo" onClick={() => setMenuOpen(false)} className="py-4 text-ink-950">
+              Demo
+            </a>
             <a href="#workflow" onClick={() => setMenuOpen(false)} className="py-4 text-ink-950">
               Workflow
             </a>
@@ -449,35 +501,42 @@ export function LandingPage() {
               </h1>
 
               <p className="dt-enter-d1 mt-4 max-w-[58ch] text-[15.5px] leading-[1.58] text-ink-500 sm:text-[17.5px]">
-                Move from a rough idea to a confirmed decision and action plan — testing assumptions
-                and trade-offs before you build.
+                Describe a rough idea or decision. Brainstorm asks clarifying questions, generates
+                distinct approaches, tests weak assumptions, and turns your choice into a clear
+                task plan.
               </p>
 
-              {/* Inline 5-stage journey preview */}
+              {/* Interactive 5-stage journey preview pills */}
               <ol
                 aria-label="Five-stage workflow"
                 className="dt-enter-d1 mt-5 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2 text-[13px] font-medium text-ink-700"
               >
-                {WORKFLOW_STAGES.map((stage, idx) => (
-                  <li key={stage.key} className="inline-flex items-center gap-1.5">
-                    <span
-                      className={`rounded-full px-2.5 py-1 ${
-                        stage.key === "challenge"
-                          ? "bg-brand-100 text-brand-700"
-                          : "bg-subtle text-ink-700"
-                      }`}
-                    >
-                      {stage.label}
-                    </span>
-                    {idx < WORKFLOW_STAGES.length - 1 && (
-                      <ChevronRight
-                        className="h-3.5 w-3.5 shrink-0 text-[#b4a5aa]"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </li>
-                ))}
+                {WORKFLOW_STAGES.map((stage, idx) => {
+                  const isActive = previewStage === stage.key;
+                  return (
+                    <li key={stage.key} className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => jumpToDemoStage(stage.key)}
+                        aria-pressed={isActive}
+                        className={`cursor-pointer rounded-full px-2.5 py-1 transition-colors ${
+                          isActive
+                            ? "bg-brand-100 text-brand-700"
+                            : "bg-subtle text-ink-700 hover:bg-brand-100/60 hover:text-brand-700"
+                        }`}
+                      >
+                        {stage.label}
+                      </button>
+                      {idx < WORKFLOW_STAGES.length - 1 && (
+                        <ChevronRight
+                          className="h-3.5 w-3.5 shrink-0 text-[#b4a5aa]"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
 
               {/* Dual start options: Real session (no login) vs pre-filled Sample Demo */}
@@ -512,12 +571,10 @@ export function LandingPage() {
 
               {(demoMode || user) && (
                 <p className="dt-enter-d2 mt-3 max-w-[64ch] text-[12.5px] text-ink-500">
-                  Neither option requires login. <span className="font-medium text-ink-700">Real session</span>{" "}
-                  opens a fresh project with all five stages, editing, and Markdown export.{" "}
-                  <span className="font-medium text-ink-700">Sample demo</span> opens the pre-filled
-                  walkthrough.
+                  No sign-up needed. Click through the live preview below, type your own idea to
+                  jump straight into Stage 1, or open the finished sample walkthrough.
                   {aiProvider === "demo"
-                    ? " Server AI is currently in deterministic demo mode."
+                    ? " Server AI runs in Demo AI mode (structured local responses)."
                     : " Live OpenAI is active on the server."}
                 </p>
               )}
@@ -529,104 +586,24 @@ export function LandingPage() {
               )}
             </div>
 
-            {/* Larger, more readable workspace preview */}
-            <div
-              role="img"
-              aria-label="Preview of the Brainstorm five-stage workspace showing Campus Textbook Exchange"
-              className="dt-enter-media dt-paper-stage mt-7 w-full overflow-hidden rounded-t-[20px] border-x border-t border-[#e2d9d6] px-3 pt-5 pb-6 sm:mt-8 sm:px-7 sm:pt-7 sm:pb-8 lg:px-10 lg:pt-8 lg:pb-10"
-            >
-              <div
-                className="mx-auto grid max-w-[1060px] overflow-hidden rounded-[14px] border border-border bg-surface text-left md:grid-cols-[224px_1fr]"
-                style={{ boxShadow: "0 16px 44px rgba(23, 20, 23, 0.09)" }}
-              >
-                <div className="hidden border-r border-border bg-[#fbf9f8] p-5 md:block">
-                  <div className="flex items-center gap-2 text-[13.5px] font-medium text-ink-950">
-                    <BrandMark className="h-4 w-4" />
-                    <span>Brainstorm</span>
-                  </div>
-                  <p className="mt-5 text-[11px] font-medium text-ink-500">Sample walkthrough</p>
-                  <p className="mt-0.5 truncate text-[13px] font-medium text-ink-950">
-                    Campus Textbook Exchange
-                  </p>
-                  <ul className="mt-4 space-y-1 text-[13px]">
-                    {[
-                      { k: "1  Understand", done: true },
-                      { k: "2  Explore", done: true },
-                      { k: "3  Challenge", done: true },
-                      { k: "4  Decide", active: true },
-                      { k: "5  Execute", done: false },
-                    ].map((s) => (
-                      <li
-                        key={s.k}
-                        className={`flex items-center justify-between rounded-[8px] px-2.5 py-2 tabular-nums ${
-                          s.active
-                            ? "bg-brand-100 font-medium text-brand-700"
-                            : s.done
-                              ? "text-ink-950"
-                              : "text-ink-500"
-                        }`}
-                      >
-                        <span>{s.k}</span>
-                        {s.done && (
-                          <Check className="h-3.5 w-3.5 text-success" strokeWidth={2.25} aria-hidden="true" />
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="p-5 sm:p-7">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
-                    <div>
-                      <p className="text-[12.5px] font-medium text-brand-700">
-                        Stage 4 · Decide
-                      </p>
-                      <p className="mt-0.5 text-[17px] font-medium text-ink-950">
-                        Compare approaches against your constraints
-                      </p>
-                      <p className="mt-1 text-[13px] text-ink-500">
-                        Zero budget · 2 weeks before classes · 5 volunteer hrs/week
-                      </p>
-                    </div>
-                    <span className="rounded-full border border-[#bddccd] bg-[#eaf4ef] px-3 py-1 text-xs font-medium text-success">
-                      Confirmed decision
-                    </span>
-                  </div>
-
-                  <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
-                    <div className="rounded-[12px] border border-[#dfc0c7] bg-[#fbf6f7] p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[14px] font-medium text-brand-700">
-                          Concierge Swap Week
-                        </p>
-                        <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-700">
-                          Chosen
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-[13px] leading-relaxed text-ink-700">
-                        Launches in 48 hours at zero cost. Reveals real supply and handoff friction
-                        before writing code.
-                      </p>
-                    </div>
-                    <div className="rounded-[12px] border border-border bg-subtle p-4">
-                      <p className="text-[14px] font-medium text-ink-950">Listing Web App</p>
-                      <p className="mt-1.5 text-[13px] leading-relaxed text-ink-500">
-                        Reusable across semesters, but carries high risk of an empty catalog inside
-                        a two-week deadline.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 rounded-[12px] bg-subtle px-4 py-3.5">
-                    <p className="text-[11.5px] font-medium text-ink-500">First next action</p>
-                    <p className="mt-0.5 text-[13.5px] text-ink-950">
-                      Share the 4-field listing form in 2 senior branch groups to gather the first
-                      10 books before inviting freshmen.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+            {/* Interactive 5-stage demo + inline quick-start */}
+            <InteractiveDemoStage
+              activeStage={previewStage}
+              onSelectStage={setPreviewStage}
+              canQuickStart={Boolean(user || demoMode)}
+              quickStartLoading={quickStartLoading}
+              demoLoading={demoLoading}
+              anyLoading={anyEntryLoading}
+              quickStartError={demoError}
+              quickStartInputRef={quickStartInputRef}
+              onQuickStart={handleQuickStartIdea}
+              onOpenFullDemo={handleExploreDemo}
+              onOpenAuth={() => {
+                setMode("login");
+                setError(null);
+                setAuthOpen(true);
+              }}
+            />
           </div>
         </section>
 
@@ -680,7 +657,7 @@ export function LandingPage() {
               {WORKFLOW_ROWS.map((stage) => (
                 <li
                   key={stage.num}
-                  className="grid gap-2 py-6 sm:grid-cols-[56px_260px_1fr] sm:items-baseline sm:gap-6"
+                  className="grid gap-2 py-6 sm:grid-cols-[56px_260px_1fr_auto] sm:items-baseline sm:gap-6"
                 >
                   <span className="tabular-nums text-sm font-medium text-brand-700">
                     {stage.num}
@@ -689,9 +666,38 @@ export function LandingPage() {
                   <p className="max-w-[60ch] text-[15.5px] leading-relaxed text-ink-700">
                     {stage.body}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => jumpToDemoStage(stage.key)}
+                    className="inline-flex w-fit cursor-pointer items-center gap-1 text-xs font-medium text-brand-700 transition-colors hover:text-brand-900"
+                  >
+                    Preview
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  </button>
                 </li>
               ))}
             </ol>
+
+            {(user || demoMode) && (
+              <div className="mt-8 flex flex-col justify-between gap-4 rounded-[14px] border border-border bg-canvas px-5 py-4 sm:flex-row sm:items-center">
+                <p className="text-[14.5px] text-ink-700">
+                  <span className="font-medium text-ink-950">Ready to try it?</span> Jump straight
+                  into Stage 1 with your own idea or explore the finished example.
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {renderPrimaryButton("md", true)}
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    loading={demoLoading}
+                    disabled={anyEntryLoading && !demoLoading}
+                    onClick={() => void handleExploreDemo()}
+                  >
+                    Explore sample demo
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
@@ -711,12 +717,13 @@ export function LandingPage() {
             <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
               <div>
                 <h2 className="text-[32px] leading-[1.08] text-[#faf8f7] sm:text-[44px]">
-                  Auth is skippable here. The stack underneath is real.
+                  Skip login to try it. Real auth stays enabled underneath.
                 </h2>
                 <p className="mt-4 max-w-[46ch] text-[15.5px] leading-[1.65] text-[#d0c7cb]">
-                  Both Start real session and Explore sample demo skip the login form so judges can
-                  jump straight in. Real email/password registration, HttpOnly cookies, CSRF
-                  verification, and per-user PostgreSQL isolation remain active on the backend.
+                  Start real session and Explore sample demo bypass the login screen so you can
+                  test the full workspace in one click. Email sign-up, Argon2id password hashing,
+                  HttpOnly cookies, CSRF checks, and per-user PostgreSQL isolation still run on
+                  the backend.
                 </p>
                 <div className="mt-7 flex flex-wrap gap-3">
                   {renderPrimaryButton("lg", true, true)}
@@ -762,8 +769,8 @@ export function LandingPage() {
                 Bring one rough idea.
               </h2>
               <p className="mt-3 max-w-lg text-[15.5px] text-ink-500">
-                Explore the pre-loaded Campus Textbook Exchange walkthrough or start a fresh
-                session in one click.
+                Click through the finished Campus Textbook Exchange example to see every stage,
+                or start a blank session with your own idea.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">{renderPrimaryButton("lg", true)}</div>
@@ -859,7 +866,7 @@ export function LandingPage() {
         open={authOpen}
         onClose={() => setAuthOpen(false)}
         title={mode === "login" ? "Sign in with email" : "Create account"}
-        description="Real authentication backed by Argon2id hashing, signed HttpOnly cookies, and double-submit CSRF tokens on PostgreSQL 18."
+        description="Optional for trying the demo. Real accounts use Argon2id hashing, HttpOnly cookies, and CSRF tokens on PostgreSQL 18."
       >
         <div
           className="mb-5 flex rounded-[10px] border border-border bg-canvas p-1"

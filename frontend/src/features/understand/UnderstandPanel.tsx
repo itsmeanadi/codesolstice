@@ -37,12 +37,14 @@ function listToLines(items?: string[]): string {
 export interface UnderstandPanelProps {
   project: ProjectDetail;
   onProjectUpdated: (next: ProjectDetail) => void;
+  onNotifyAI?: (text: string, stage: "understand" | "explore" | "challenge" | "decide" | "execute", thinking?: boolean) => void;
   onContinueToExplore: () => void;
 }
 
 export function UnderstandPanel({
   project,
   onProjectUpdated,
+  onNotifyAI,
   onContinueToExplore,
 }: UnderstandPanelProps) {
   const { pushToast } = useToast();
@@ -175,6 +177,10 @@ export function UnderstandPanel({
       onProjectUpdated(updated);
       pushToast(confirm ? "Context confirmed — moving to Explore" : "Context draft saved", "success");
       if (confirm) {
+        onNotifyAI?.(
+          "Got your context! Pushing distinct exploration directions into Explore now.",
+          "explore",
+        );
         onContinueToExplore();
       }
     } catch (err) {
@@ -192,9 +198,10 @@ export function UnderstandPanel({
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-[22px] leading-snug text-ink-950">Context discovery</h2>
+            <h2 className="text-[22px] leading-snug text-ink-950">Step 1 · Context discovery</h2>
             <p className="mt-1 text-[14.5px] text-ink-500">
-              One focused question at a time. Skip anything uncertain — nothing is guessed for you.
+              Answer a few focused questions so Brainstorm stops guessing. Skip anything you are
+              unsure about, then confirm the summary below to generate options.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -210,16 +217,23 @@ export function UnderstandPanel({
 
         {/* Empty prompt to start discovery */}
         {!question && !questionLoading && (
-          <div className="flex flex-wrap items-center gap-3 rounded-[12px] bg-subtle p-5">
-            <Button size="lg" onClick={() => void loadQuestion()}>
-              <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              {history.length > 0 ? "Ask next question" : "Start discovery questions"}
-            </Button>
-            {history.length > 0 && (
-              <Button variant="secondary" loading={summarizing} onClick={() => void handleSummarize()}>
-                Generate context summary
+          <div className="space-y-3 rounded-[12px] bg-subtle p-5">
+            <p className="text-[13.5px] leading-relaxed text-ink-700">
+              {history.length > 0
+                ? "Continue answering one question at a time, or click Generate context summary to fill the editable form below."
+                : "Start here: click below to get your first clarifying question. After 2 or 3 answers, click Summarize now to fill the form below."}
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="lg" onClick={() => void loadQuestion()}>
+                <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                {history.length > 0 ? "Ask next question" : "Start discovery questions"}
               </Button>
-            )}
+              {history.length > 0 && (
+                <Button variant="secondary" loading={summarizing} onClick={() => void handleSummarize()}>
+                  Generate context summary
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
@@ -411,9 +425,10 @@ export function UnderstandPanel({
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-[22px] leading-snug text-ink-950">Context summary</h2>
+            <h2 className="text-[22px] leading-snug text-ink-950">Review your context summary</h2>
             <p className="mt-1 text-[14.5px] text-ink-500">
-              Review and edit before exploring options. Enter one item per line for list fields.
+              Edit any box below (one item per line for list fields). Clicking Confirm context &amp;
+              explore moves to Stage 2 and auto-generates distinct option cards.
             </p>
           </div>
           <div className="flex items-center gap-2">

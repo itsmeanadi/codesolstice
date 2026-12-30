@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 import { cn } from "../../lib/utils";
@@ -87,7 +88,7 @@ export function Dialog({
     return null;
   }
 
-  return (
+  return createPortal(
     <div
       className={cn(
         "fixed inset-0 z-50 flex items-end justify-center bg-[#171417]/48 p-0 sm:items-center sm:p-5",
@@ -136,6 +137,7 @@ export function Dialog({
         </div>
         <div className="mt-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

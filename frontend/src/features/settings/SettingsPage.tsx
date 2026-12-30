@@ -64,7 +64,8 @@ export function SettingsPage() {
           Account &amp; auth
         </h1>
         <p className="mt-1.5 text-[15px] text-ink-500">
-          Session status, AI provider mode, and authentication architecture powering Brainstorm.
+          Check your current session, see which AI mode is running, and inspect the authentication
+          stack behind Brainstorm.
         </p>
       </div>
 
@@ -89,8 +90,9 @@ export function SettingsPage() {
           Authentication stack
         </div>
         <p className="text-[14.5px] leading-relaxed text-ink-700">
-          Sign-in is skippable in demo mode so judges can explore immediately. Underneath, the
-          backend enforces the full authentication stack below:
+          Login is skipped in demo mode so you can explore right away. Click the button above if
+          you want to return home and test the real email sign-up flow. On the backend, every
+          route runs the stack below:
         </p>
         <dl className="divide-y divide-border border-t border-b border-border text-sm">
           {AUTH_TECH_STACK.map((row) => (
@@ -111,8 +113,8 @@ export function SettingsPage() {
         </div>
         <p className="text-[14.5px] leading-relaxed text-ink-700">
           {aiProvider === "openai"
-            ? "AI requests run on the FastAPI backend using the configured OpenAI key. Keys are never exposed to the browser."
-            : "No OpenAI key is configured on the server. Outputs are generated deterministically and clearly marked as Demo AI."}
+            ? "AI requests run on the FastAPI backend using OpenAI. API keys stay strictly on the server and never reach your browser."
+            : "No OpenAI key is set on the server right now. Every generated card and reply uses deterministic local Demo AI responses and is labeled Demo AI."}
         </p>
       </Card>
 

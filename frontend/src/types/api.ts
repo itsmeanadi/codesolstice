@@ -227,6 +227,13 @@ export interface ExecuteStateResponse {
   is_demo_output: boolean;
 }
 
+export interface AssistantResponse {
+  reply: string;
+  suggested_prompts: string[];
+  provider: string;
+  is_demo_output: boolean;
+}
+
 export interface ReportResponse {
   project_id: string;
   title: string;

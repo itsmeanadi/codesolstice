@@ -405,4 +405,25 @@ class ReportResponse(BaseModel):
     markdown: str
 
 
+class AssistantRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(min_length=1, max_length=2000)
+    active_stage: str = Field(default="understand", max_length=32)
+
+
+class AssistantOutput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    reply: str = Field(min_length=1, max_length=3000)
+    suggested_prompts: list[str] = Field(default_factory=list, max_length=4)
+
+
+class AssistantResponse(BaseModel):
+    reply: str
+    suggested_prompts: list[str]
+    provider: str
+    is_demo_output: bool
+
+
 AIMode = Literal["openai", "demo"]

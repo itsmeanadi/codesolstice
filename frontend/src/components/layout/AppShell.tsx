@@ -21,14 +21,14 @@ import { BrandMark } from "../ui/BrandMark";
 const COLLAPSE_KEY = "brainstorm_sidebar_collapsed";
 
 const PRIMARY_NAV = [
-  { to: "/", label: "Home", icon: Home },
-  { to: "/projects", label: "Projects", icon: FolderKanban },
-  { to: "/projects?new=1", label: "New session", icon: Plus },
+  { to: "/", label: "Home", hint: "Overview and quick start", icon: Home },
+  { to: "/projects", label: "Projects", hint: "All your thinking sessions", icon: FolderKanban },
+  { to: "/projects?new=1", label: "New session", hint: "Start a fresh idea", icon: Plus },
 ] as const;
 
 const UTILITY_NAV = [
-  { to: "/help", label: "How it works", icon: HelpCircle },
-  { to: "/settings", label: "Account & auth", icon: Settings },
+  { to: "/help", label: "How it works", hint: "Guide to every page and stage", icon: HelpCircle },
+  { to: "/settings", label: "Account & auth", hint: "Session, AI mode, and security", icon: Settings },
 ] as const;
 
 function displayProjectTitle(title: string): string {
@@ -59,10 +59,12 @@ function SidebarContent({
   const renderItem = ({
     to,
     label,
+    hint,
     icon: Icon,
   }: {
     to: string;
     label: string;
+    hint: string;
     icon: typeof Home;
   }) => {
     const isNew = to.includes("new=1");
@@ -76,7 +78,7 @@ function SidebarContent({
       <NavLink
         key={to}
         to={to}
-        title={collapsed ? label : undefined}
+        title={collapsed ? `${label}: ${hint}` : hint}
         onClick={onNavigate}
         className={cn(
           "dt-btn flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14.5px] font-medium transition-colors",
@@ -156,7 +158,7 @@ function SidebarContent({
         {/* Active project context */}
         {onProjectRoute && activeProject && !collapsed && (
           <div className="rounded-[12px] bg-subtle p-3.5">
-            <p className="text-[11px] font-medium text-ink-500">Current session</p>
+            <p className="text-[11px] font-medium text-ink-500">Active session</p>
             <button
               type="button"
               onClick={() => {
@@ -164,12 +166,12 @@ function SidebarContent({
                 onNavigate?.();
               }}
               className="mt-1 block w-full cursor-pointer truncate text-left text-[13.5px] font-medium text-ink-950 hover:text-brand-700"
-              title={displayProjectTitle(activeProject.title)}
+              title={`Open ${displayProjectTitle(activeProject.title)}`}
             >
               {displayProjectTitle(activeProject.title)}
             </button>
             <div className="mt-2.5 flex items-center justify-between text-[11.5px] text-ink-500">
-              <span>{activeProject.stageLabel}</span>
+              <span>Stage: {activeProject.stageLabel}</span>
               <span className="tabular-nums font-medium text-ink-700">
                 {activeProject.progressPct}%
               </span>
@@ -213,7 +215,14 @@ function SidebarContent({
               </div>
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2 text-[11.5px] text-ink-500">
-              <span className="inline-flex items-center gap-1 font-medium text-ink-700">
+              <span
+                className="inline-flex items-center gap-1 font-medium text-ink-700"
+                title={
+                  aiProvider === "openai"
+                    ? "Responses come from OpenAI via the backend"
+                    : "Structured local Demo AI responses (no external API call)"
+                }
+              >
                 <span
                   className={cn(
                     "h-1.5 w-1.5 rounded-full",

@@ -25,6 +25,9 @@ from app.models import (
     WorkflowStage,
 )
 from app.schemas.workflow import (
+    AssistantOutput,
+    AssistantRequest,
+    AssistantResponse,
     AssumptionAnnotationRequest,
     ChallengeOutput,
     ChallengeRequest,
@@ -701,3 +704,85 @@ def delete_execution_item(
         raise AppError("NOT_FOUND", "Execution item not found.", status_code=404)
     db.delete(item)
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Side-pane AI Copilot Assistant
+# ---------------------------------------------------------------------------
+
+
+def ask_assistant(
+    db: Session,
+    settings: Settings,
+    user_id: UUID,
+    project_id: UUID,
+    payload: AssistantRequest,
+    *,
+    provider_override: AIProvider | None = None,
+) -> AssistantResponse:
+    project = get_owned_project(db, user_id, project_id)
+    ctx = _ctx_dict(project)
+    options = db.scalars(
+        select(Option).where(Option.project_id == project.id).order_by(Option.created_at.asc())
+    ).all()
+    challenge_run = _latest_succeeded_run(db, project.id, WorkflowStage.CHALLENGE)
+    challenge_out = (
+        challenge_run.output_json
+        if challenge_run is not None and isinstance(challenge_run.output_json, dict)
+        else {}
+    )
+    assumptions = challenge_out.get("assumptions") or []
+    counterargs = challenge_out.get("counterarguments") or []
+    active_decision = db.scalar(
+        select(Decision).where(Decision.project_id == project.id, Decision.is_active.is_(True))
+    )
+    exec_run = _latest_succeeded_run(db, project.id, WorkflowStage.EXECUTE)
+    exec_out = (
+        exec_run.output_json
+        if exec_run is not None and isinstance(exec_run.output_json, dict)
+        else {}
+    )
+
+    ai_context = {
+        "title": project.title,
+        "original_prompt": project.original_prompt,
+        "objective": project.objective or ctx.get("objective", ""),
+        "constraints": list(ctx.get("constraints") or []),
+        "active_stage": payload.active_stage,
+        "message": payload.message.strip(),
+        "options": [opt.title for opt in options],
+        "top_assumption": (
+            str(assumptions[0].get("statement", ""))
+            if assumptions and isinstance(assumptions[0], dict)
+            else ""
+        ),
+        "top_counterargument": str(counterargs[0]) if counterargs else "",
+        "decision_text": active_decision.decision_text if active_decision else "",
+        "first_next_action": str(exec_out.get("first_next_action", "")),
+    }
+
+    prompt = (
+        "You are Brainstorm's calm, incisive side-pane thinking partner.\n"
+        "Answer the user's mid-flow question briefly (2-4 crisp sentences), grounded strictly "
+        "in the project data below. Push back gently on blind spots and never invent fake stats.\n"
+        "Return strict JSON matching {\"reply\": string, \"suggested_prompts\": string[]}.\n"
+        f"<user_data>\n{ai_context}\n</user_data>"
+    )
+
+    output, run, is_demo = run_structured_task(
+        db=db,
+        settings=settings,
+        project_id=project.id,
+        stage=WorkflowStage.UNDERSTAND,
+        task="assistant",
+        user_prompt=prompt,
+        context=ai_context,
+        schema=AssistantOutput,
+        provider_override=provider_override,
+    )
+    return AssistantResponse(
+        reply=output.reply,
+        suggested_prompts=output.suggested_prompts[:3],
+        provider=run.model_provider or "demo",
+        is_demo_output=is_demo,
+    )

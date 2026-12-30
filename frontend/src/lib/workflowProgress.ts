@@ -1,10 +1,10 @@
 import type { ProjectCounts, ProjectStatus } from "../types/api";
 
 export const WORKFLOW_STAGES = [
-  { key: "understand", label: "Understand", description: "Goals & constraints" },
-  { key: "explore", label: "Explore", description: "Distinct directions" },
-  { key: "challenge", label: "Challenge", description: "Assumptions & risks" },
-  { key: "decide", label: "Decide", description: "Trade-offs & choice" },
+  { key: "understand", label: "Understand", description: "Clarify your goal" },
+  { key: "explore", label: "Explore", description: "Compare 3–4 paths" },
+  { key: "challenge", label: "Challenge", description: "Test weak spots" },
+  { key: "decide", label: "Decide", description: "Confirm your choice" },
   { key: "execute", label: "Execute", description: "Milestones & tasks" },
 ] as const;
 

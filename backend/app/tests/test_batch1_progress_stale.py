@@ -120,3 +120,22 @@ def test_new_project_stale_flags_only_populated_stages_on_real_edit(
     )
     assert edited.status_code == 200
     assert edited.json()["stale_stages"] == ["explore"]
+
+
+def test_assistant_answers_grounded_mid_flow_query(
+    make_client: Callable[..., TestClient],
+) -> None:
+    client = make_client(demo_mode=True)
+    headers = _demo_login(client)
+    projects = client.get("/api/v1/projects", headers=headers).json()
+    sample = next(p for p in projects if "Campus Textbook Exchange" in p["title"])
+
+    resp = client.post(
+        f"/api/v1/projects/{sample['id']}/assistant",
+        json={"message": "What's my biggest risk right now?", "active_stage": "challenge"},
+        headers=headers,
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "Seniors still have intact textbooks" in body["reply"]
+    assert len(body["suggested_prompts"]) >= 1

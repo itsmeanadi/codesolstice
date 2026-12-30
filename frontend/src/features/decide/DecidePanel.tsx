@@ -31,12 +31,14 @@ const DEFAULT_CRITERIA = ["Speed to learn", "Fit with constraints", "Long-term l
 
 export interface DecidePanelProps {
   project: ProjectDetail;
+  onNotifyAI?: (text: string, stage: "understand" | "explore" | "challenge" | "decide" | "execute", thinking?: boolean) => void;
   onChanged: () => void;
   onContinueToExecute: () => void;
 }
 
 export function DecidePanel({
   project,
+  onNotifyAI,
   onChanged,
   onContinueToExecute,
 }: DecidePanelProps) {
@@ -162,6 +164,10 @@ export function DecidePanel({
       setState(next);
       setConfirmOpen(false);
       onChanged();
+      onNotifyAI?.(
+        `Decision recorded: "${decisionText.trim()}". Move to Execute when you're ready for milestones.`,
+        "decide",
+      );
       pushToast("Decision confirmed and saved", "success");
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Could not confirm decision.");
@@ -183,7 +189,7 @@ export function DecidePanel({
       <EmptyState
         icon={<Scale className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
         title="No approaches to compare yet"
-        description="Generate directions in Explore first, then return here to weigh trade-offs and confirm your choice."
+        description="Go back to Stage 2 (Explore) using the stage bar above to generate options first, then return here to weigh trade-offs and confirm your choice."
       />
     );
   }
@@ -227,9 +233,10 @@ export function DecidePanel({
       <Card className="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-[22px] leading-snug text-ink-950">Compare options</h2>
+            <h2 className="text-[22px] leading-snug text-ink-950">Step 4 · Decide your direction</h2>
             <p className="mt-1 text-[14.5px] text-ink-500">
-              AI frames the trade-offs — you set the criteria and make the final call.
+              Pick up to 3 options and the criteria that matter most to you. AI summarizes
+              qualitative trade-offs; nothing is finalized until you click confirm.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -238,10 +245,10 @@ export function DecidePanel({
           </div>
         </div>
 
-        <div>
-          <p className="text-[13.5px] font-medium text-ink-950">
-            Options to compare ({pickedIds.length}/3)
-          </p>
+          <div>
+            <p className="text-[13.5px] font-medium text-ink-950">
+              Click to select options to compare ({pickedIds.length}/3)
+            </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             {options.map((opt) => {
               const checked = pickedIds.includes(opt.id);
@@ -439,7 +446,12 @@ export function DecidePanel({
 
           {/* Qualitative scenarios */}
           <Card className="space-y-4">
-            <h3 className="text-[20px] leading-snug text-ink-950">Qualitative scenarios</h3>
+            <div>
+              <h3 className="text-[20px] leading-snug text-ink-950">Qualitative scenarios</h3>
+              <p className="mt-0.5 text-sm text-ink-500">
+                What could realistically happen in optimistic, typical, and difficult cases.
+              </p>
+            </div>
             <div className="grid items-stretch gap-3.5 md:grid-cols-3 text-[14px]">
               <div className="flex h-full flex-col rounded-[12px] border border-[#c4dfd1] bg-[#f7fbf9] p-4">
                 <p className="text-xs font-medium text-success">Best case</p>

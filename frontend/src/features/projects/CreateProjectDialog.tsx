@@ -6,6 +6,7 @@ import { Dialog } from "../../components/ui/Dialog";
 import { ApiClientError } from "../../lib/api/client";
 import { createProject } from "../../lib/api/projects";
 import type { ProjectDetail } from "../../types/api";
+import { STARTER_IDEAS } from "../landing/starterIdeas";
 
 export interface CreateProjectDialogProps {
   open: boolean;
@@ -74,8 +75,29 @@ export function CreateProjectDialog({ open, onClose, onCreated }: CreateProjectD
       }}
       size="lg"
       title="New thinking session"
-      description="Your original wording is preserved verbatim as the anchor across all five stages."
+      description="Write down your rough idea below, or click a starter to pre-fill. Next, Brainstorm opens Stage 1 (Understand) and asks one clarifying question at a time."
     >
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[10px] border border-border bg-subtle px-3.5 py-2.5">
+        <span className="text-xs font-medium text-ink-500">Quick starters:</span>
+        {STARTER_IDEAS.map((idea) => (
+          <button
+            key={idea.id}
+            type="button"
+            disabled={submitting}
+            onClick={() => {
+              setTitle(idea.title);
+              setPrompt(idea.prompt);
+              setTitleError(null);
+              setPromptError(null);
+              setError(null);
+            }}
+            className="cursor-pointer rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink-700 transition-colors hover:border-brand-700 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {idea.label}
+          </button>
+        ))}
+      </div>
+
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5" noValidate>
         <div>
           <div className="flex items-baseline justify-between gap-2">
@@ -132,7 +154,7 @@ export function CreateProjectDialog({ open, onClose, onCreated }: CreateProjectD
             </p>
           ) : (
             <p className="mt-1.5 text-xs text-ink-500">
-              Tip: rough, unfinished phrasing works best — stage 1 will clarify the rest.
+              Unfinished notes work fine. Stage 1 asks clarifying questions to fill in the gaps.
             </p>
           )}
         </div>

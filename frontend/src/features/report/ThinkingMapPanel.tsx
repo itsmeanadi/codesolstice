@@ -208,8 +208,8 @@ export function ThinkingMapPanel({ projectId, onClose }: ThinkingMapPanelProps) 
             </Badge>
           </div>
           <p className="mt-1 text-[14.5px] text-ink-500">
-            Click any stage node below to inspect user decisions alongside AI insights. Export
-            anytime as clean Markdown.
+            Overview of everything saved across all 5 stages. Click any stage card below to
+            inspect user decisions vs AI analysis, or export the full journey as Markdown.
           </p>
         </div>
 
@@ -543,7 +543,7 @@ export function ThinkingMapPanel({ projectId, onClose }: ThinkingMapPanelProps) 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
         <span className="inline-flex items-center gap-1.5 text-xs text-ink-500">
           <FileText className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-          Plain Markdown export · ready for Notion, GitHub, or docs
+          Plain Markdown export for Notion, GitHub, or any notes app
         </span>
         <Button variant="ghost" size="sm" onClick={() => setShowMarkdown((v) => !v)}>
           {showMarkdown ? "Hide Markdown preview" : "Preview Markdown report"}

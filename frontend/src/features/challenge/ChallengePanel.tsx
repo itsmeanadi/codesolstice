@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -52,12 +52,16 @@ function statusMeta(status: AssumptionUserStatus) {
 
 export interface ChallengePanelProps {
   project: ProjectDetail;
+  autoTriggerTick?: number;
+  onNotifyAI?: (text: string, stage: "understand" | "explore" | "challenge" | "decide" | "execute", thinking?: boolean) => void;
   onChanged: () => void;
   onContinueToDecide: () => void;
 }
 
 export function ChallengePanel({
   project,
+  autoTriggerTick = 0,
+  onNotifyAI,
   onChanged,
   onContinueToDecide,
 }: ChallengePanelProps) {
@@ -85,13 +89,18 @@ export function ChallengePanel({
     void load();
   }, [load]);
 
-  async function handleRun() {
+  const handleRun = useCallback(async () => {
     setError(null);
     setRunning(true);
+    onNotifyAI?.("Pressure-testing your assumptions and surfacing counterarguments…", "challenge", true);
     try {
       const next = await generateChallengeReview(project.id, focusNote);
       setState(next);
       onChanged();
+      onNotifyAI?.(
+        `Sent ${next.review?.assumptions.length ?? 0} assumption cards and ${next.review?.counterarguments.length ?? 0} counterarguments into Challenge. Ask me if you want help testing any of them.`,
+        "challenge",
+      );
       pushToast("Critical review ready", "success");
     } catch (err) {
       setError(
@@ -100,7 +109,21 @@ export function ChallengePanel({
     } finally {
       setRunning(false);
     }
-  }
+  }, [project.id, focusNote, onChanged, onNotifyAI, pushToast]);
+
+  const lastAutoTickRef = useRef(0);
+
+  useEffect(() => {
+    if (
+      autoTriggerTick > lastAutoTickRef.current &&
+      !loading &&
+      !state?.review &&
+      !running
+    ) {
+      lastAutoTickRef.current = autoTriggerTick;
+      void handleRun();
+    }
+  }, [autoTriggerTick, loading, state?.review, running, handleRun]);
 
   async function handleAnnotate(index: number, status: AssumptionUserStatus) {
     setUpdatingIdx(index);
@@ -136,10 +159,12 @@ export function ChallengePanel({
       <Card className="space-y-3.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-[22px] leading-snug text-ink-950">Challenge &amp; pressure-test</h2>
+            <h2 className="text-[22px] leading-snug text-ink-950">
+              Step 3 · Challenge &amp; pressure-test
+            </h2>
             <p className="mt-1 text-[14.5px] text-ink-500">
-              Before committing, inspect what has to be true for your plan to work — and what
-              could quietly break it.
+              Check what has to be true for your plan to work. Start with high-importance
+              assumptions, follow their validation steps, and update each status as you verify it.
             </p>
           </div>
           {state?.is_demo_output && <Badge tone="warning">Demo AI</Badge>}
@@ -250,8 +275,8 @@ export function ChallengePanel({
             <div>
               <h3 className="text-[20px] leading-snug text-ink-950">Assumptions to test</h3>
               <p className="mt-0.5 text-sm text-ink-500">
-                Mark each assumption as you verify or reject it. High-importance unverified bets
-                should be tested before building.
+                Click a status button below each card as you check it. High-importance unverified
+                assumptions should be tested before writing code or spending money.
               </p>
             </div>
 
@@ -265,8 +290,9 @@ export function ChallengePanel({
                 return (
                   <div
                     key={idx}
+                    style={{ animationDelay: `${idx * 90}ms` }}
                     className={cn(
-                      "space-y-3 rounded-[12px] p-4 sm:p-5",
+                      "bs-ai-card-pop space-y-3 rounded-[12px] p-4 sm:p-5",
                       isHigh
                         ? "border border-[#ebbfc9] bg-[#fdf9fa]"
                         : "bg-subtle",
@@ -351,6 +377,9 @@ export function ChallengePanel({
               <h3 className="mt-2 text-[22px] leading-snug text-[#faf8f7]">
                 Counterarguments worth answering honestly
               </h3>
+              <p className="mt-1 text-sm text-[#cfc5c9]">
+                Brainstorm argues against your plan here so blind spots show up before you commit.
+              </p>
               <ul className="mt-4 divide-y divide-[#332a2f]">
                 {review.counterarguments.map((item, i) => (
                   <li key={i} className="flex items-start gap-3 py-3 text-[15px] leading-relaxed text-[#eae3e6]">
@@ -438,7 +467,7 @@ export function ChallengePanel({
 
           <div className="flex flex-col justify-between gap-3 rounded-[14px] bg-subtle p-4 sm:flex-row sm:items-center sm:px-5">
             <p className="text-[14px] text-ink-700">
-              Ready to weigh these risks directly against your options?
+              Done reviewing risks? Next, compare your options side by side and choose your path.
             </p>
             <Button size="lg" onClick={onContinueToDecide}>
               Continue to Decide

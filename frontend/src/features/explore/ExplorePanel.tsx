@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -33,12 +33,16 @@ const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 export interface ExplorePanelProps {
   project: ProjectDetail;
+  autoTriggerTick?: number;
+  onNotifyAI?: (text: string, stage: "understand" | "explore" | "challenge" | "decide" | "execute", thinking?: boolean) => void;
   onOptionsChanged: () => void;
   onContinueToChallenge: () => void;
 }
 
 export function ExplorePanel({
   project,
+  autoTriggerTick = 0,
+  onNotifyAI,
   onOptionsChanged,
   onContinueToChallenge,
 }: ExplorePanelProps) {
@@ -75,15 +79,22 @@ export function ExplorePanel({
     void load();
   }, [load]);
 
-  async function handleGenerate() {
+  const handleGenerate = useCallback(async () => {
     setError(null);
     setGenerating(true);
+    onNotifyAI?.("Generating distinct approaches from your context…", "explore", true);
     try {
       const res = await generateExploreOptions(project.id, focusNote);
       setOptions(res.options);
       setInfoMessage(res.message || null);
       setIsDemoOutput(res.is_demo_output);
       onOptionsChanged();
+      onNotifyAI?.(
+        res.needs_more_context
+          ? "I need a bit more context before generating solid approaches."
+          : `Sent ${res.options.length} exploration cards to the workspace. Shortlist what fits, then continue to Challenge.`,
+        "explore",
+      );
       pushToast(
         res.needs_more_context ? "More context recommended" : "Directions generated",
         res.needs_more_context ? "info" : "success",
@@ -97,7 +108,22 @@ export function ExplorePanel({
     } finally {
       setGenerating(false);
     }
-  }
+  }, [project.id, focusNote, onOptionsChanged, onNotifyAI, pushToast]);
+
+  const lastAutoTickRef = useRef(0);
+
+  // Auto-generate once when arriving right after confirming context on an empty Explore stage
+  useEffect(() => {
+    if (
+      autoTriggerTick > lastAutoTickRef.current &&
+      !loading &&
+      options.length === 0 &&
+      !generating
+    ) {
+      lastAutoTickRef.current = autoTriggerTick;
+      void handleGenerate();
+    }
+  }, [autoTriggerTick, loading, options.length, generating, handleGenerate]);
 
   async function handleToggleFlag(opt: OptionItem, flag: "select" | "reject") {
     try {
@@ -168,10 +194,11 @@ export function ExplorePanel({
       <Card className="space-y-3.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-[22px] leading-snug text-ink-950">Explore directions</h2>
+            <h2 className="text-[22px] leading-snug text-ink-950">Step 2 · Explore directions</h2>
             <p className="mt-1 text-[14.5px] text-ink-500">
-              Compare materially distinct paths before committing. Shortlisted or edited options
-              stay protected when you regenerate.
+              Review 3 to 4 different ways to reach your goal. Shortlist your favorites, edit
+              wording, or set aside weak fits. Shortlisted and edited cards stay saved when you
+              regenerate.
             </p>
           </div>
           {isDemoOutput && <Badge tone="warning">Demo AI</Badge>}
@@ -183,7 +210,7 @@ export function ExplorePanel({
             value={focusNote}
             maxLength={800}
             onChange={(e) => setFocusNote(e.target.value)}
-            placeholder="Optional focus (e.g., low-cost ideas under 2 weeks)..."
+            placeholder="Optional steer (e.g., zero budget, 2 weeks)..."
             aria-label="Exploration focus note"
             className="bs-input flex-1 text-[14.5px]"
           />
@@ -246,15 +273,16 @@ export function ExplorePanel({
             <Card
               key={opt.id}
               className={cn(
-                "space-y-4 transition-opacity",
+                "bs-ai-card-pop space-y-4 transition-opacity",
                 opt.is_selected && !opt.is_rejected && "border-brand-700 bg-[#fdf9fa]",
                 opt.is_rejected && "border-dashed bg-subtle/60 opacity-70",
               )}
-              style={
-                opt.is_selected && !opt.is_rejected
+              style={{
+                animationDelay: `${idx * 90}ms`,
+                ...(opt.is_selected && !opt.is_rejected
                   ? { boxShadow: "0 6px 20px rgba(127, 24, 48, 0.06)" }
-                  : undefined
-              }
+                  : {}),
+              }}
             >
               {/* Option identity + intuitive actions */}
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -418,8 +446,8 @@ export function ExplorePanel({
           <div className="flex flex-col justify-between gap-3 rounded-[14px] bg-subtle p-4 sm:flex-row sm:items-center sm:px-5">
             <p className="text-[14px] text-ink-700">
               {selectedCount > 0
-                ? `${selectedCount} direction${selectedCount === 1 ? "" : "s"} shortlisted. Next, pressure-test your assumptions.`
-                : "Shortlist your favorite paths, or move straight to pressure-testing all active options."}
+                ? `${selectedCount} direction${selectedCount === 1 ? "" : "s"} shortlisted. Next, click Continue to Challenge to test the assumptions behind your picks.`
+                : "Shortlist the options you like best, or click Continue to Challenge to pressure-test all active options."}
             </p>
             <Button size="lg" onClick={onContinueToChallenge}>
               Continue to Challenge

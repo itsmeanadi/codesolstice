@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
   Flag,
@@ -51,11 +51,19 @@ function statusDotClass(status: ExecutionItemStatus): string {
 
 export interface ExecutePanelProps {
   project: ProjectDetail;
+  autoTriggerTick?: number;
+  onNotifyAI?: (text: string, stage: "understand" | "explore" | "challenge" | "decide" | "execute", thinking?: boolean) => void;
   onChanged: () => void;
   onOpenReport: () => void;
 }
 
-export function ExecutePanel({ project, onChanged, onOpenReport }: ExecutePanelProps) {
+export function ExecutePanel({
+  project,
+  autoTriggerTick = 0,
+  onNotifyAI,
+  onChanged,
+  onOpenReport,
+}: ExecutePanelProps) {
   const { pushToast } = useToast();
   const [state, setState] = useState<ExecuteStateResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -88,13 +96,18 @@ export function ExecutePanel({ project, onChanged, onOpenReport }: ExecutePanelP
     void load();
   }, [load]);
 
-  async function handleGenerate() {
+  const handleGenerate = useCallback(async () => {
     setError(null);
     setGenerating(true);
+    onNotifyAI?.("Turning your confirmed decision into milestones and tasks…", "execute", true);
     try {
       const next = await generateExecutionPlan(project.id);
       setState(next);
       onChanged();
+      onNotifyAI?.(
+        "Execution plan pushed into the workspace. Start with the First Next Action banner.",
+        "execute",
+      );
       pushToast("Execution plan generated", "success");
     } catch (err) {
       setError(
@@ -105,7 +118,21 @@ export function ExecutePanel({ project, onChanged, onOpenReport }: ExecutePanelP
     } finally {
       setGenerating(false);
     }
-  }
+  }, [project.id, onChanged, onNotifyAI, pushToast]);
+
+  const lastAutoTickRef = useRef(0);
+
+  useEffect(() => {
+    if (
+      autoTriggerTick > lastAutoTickRef.current &&
+      !loading &&
+      (state?.items ?? []).length === 0 &&
+      !generating
+    ) {
+      lastAutoTickRef.current = autoTriggerTick;
+      void handleGenerate();
+    }
+  }, [autoTriggerTick, loading, state?.items, generating, handleGenerate]);
 
   async function handleStatusChange(item: ExecutionItemRecord, status: ExecutionItemStatus) {
     try {
@@ -205,10 +232,10 @@ export function ExecutePanel({ project, onChanged, onOpenReport }: ExecutePanelP
       <Card className="space-y-3.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-[22px] leading-snug text-ink-950">Execution plan</h2>
+            <h2 className="text-[22px] leading-snug text-ink-950">Step 5 · Execution plan</h2>
             <p className="mt-1 text-[14.5px] text-ink-500">
-              Concrete milestones, tasks, and dependencies grounded in your confirmed decision.
-              No artificial deadlines are invented.
+              Follow the milestones and tasks built from your confirmed decision. Click any circle
+              to mark done, double-click a title to rename it, or add your own tasks.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -278,7 +305,7 @@ export function ExecutePanel({ project, onChanged, onOpenReport }: ExecutePanelP
         <EmptyState
           icon={<Flag className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
           title="No execution plan yet"
-          description="Confirm your decision in Decide, then generate clear milestones, actionable tasks, and open questions here."
+          description="Confirm your direction in Stage 4 (Decide) first, then click below to generate milestones, tasks, and open questions."
           action={
             <Button size="lg" loading={generating} onClick={() => void handleGenerate()}>
               <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -298,7 +325,7 @@ export function ExecutePanel({ project, onChanged, onOpenReport }: ExecutePanelP
             <Flag className="h-4 w-4" strokeWidth={2} />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-brand-700">First next action — do this first</p>
+            <p className="text-xs font-medium text-brand-700">First next action: start here</p>
             <p
               className="mt-1 text-[18px] leading-snug text-ink-950 sm:text-[19px]"
               style={{ fontFamily: "var(--font-display)" }}
@@ -316,7 +343,11 @@ export function ExecutePanel({ project, onChanged, onOpenReport }: ExecutePanelP
           const msDone = msTasks.filter((t) => t.status === "done").length;
 
           return (
-            <Card key={ms.id} className="space-y-4">
+            <Card
+              key={ms.id}
+              className="bs-ai-card-pop space-y-4"
+              style={{ animationDelay: `${idx * 90}ms` }}
+            >
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

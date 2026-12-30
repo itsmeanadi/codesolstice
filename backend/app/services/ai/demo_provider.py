@@ -55,6 +55,8 @@ class DemoProvider:
             payload = self._decide(context)
         elif task == "execute":
             payload = self._execute(context)
+        elif task == "assistant":
+            payload = self._assistant(context)
         else:
             payload = {"error": f"Unsupported demo task: {task}"}
 
@@ -144,8 +146,11 @@ class DemoProvider:
         title = str(context.get("title") or "this idea")
         ctx = context.get("context", {}) if isinstance(context.get("context"), dict) else {}
         constraints = ctx.get("constraints") or []
+        first_constraint = str(constraints[0]).strip().rstrip(".") if constraints else ""
         constraint_note = (
-            _short(str(constraints[0]), 80) if constraints else "your current constraints"
+            "your current constraints"
+            if not first_constraint or first_constraint.lower().startswith("not specified")
+            else _short(first_constraint, 80).rstrip(".")
         )
         focus_note = str(context.get("focus_note") or "").strip()
         extra = f" Focused on: {_short(focus_note, 90)}." if focus_note else ""
@@ -541,4 +546,134 @@ class DemoProvider:
                 "Draft the one-paragraph experiment brief describing the smallest version of "
                 f"'{_short(decision_text, 75)}' and how you will measure whether it helps."
             ),
+        }
+
+    def _assistant(self, context: dict[str, Any]) -> dict[str, Any]:
+        query = str(context.get("message") or "").strip().lower()
+        stage = str(context.get("active_stage") or "understand").lower()
+        title = _short(str(context.get("title") or "this project"), 60)
+        objective = str(context.get("objective") or "").strip()
+        constraints = list(context.get("constraints") or [])
+        options = list(context.get("options") or [])
+        challenge_summary = str(context.get("top_assumption") or "").strip()
+        counterarg = str(context.get("top_counterargument") or "").strip()
+        decision_text = str(context.get("decision_text") or "").strip()
+        first_action = str(context.get("first_next_action") or "").strip()
+
+        if any(k in query for k in ("risk", "weak", "assum", "fail", "break", "challenge")):
+            lead = (
+                f"Your riskiest unverified bet right now: \"{challenge_summary}\""
+                if challenge_summary
+                else (
+                    f"In '{title}', the biggest risk is committing to build "
+                    "before verifying demand."
+                )
+            )
+            extra = (
+                f" Counterargument to answer honestly: {counterarg}"
+                if counterarg
+                else " Try a 24–48 hour low-cost proof before expanding scope."
+            )
+            return {
+                "reply": lead + extra,
+                "suggested_prompts": [
+                    "How do I test that cheaply?",
+                    "Compare my top options",
+                ],
+            }
+
+        if any(k in query for k in ("compare", "option", "choose", "decide", "which", "better")):
+            if options:
+                names = ", ".join(_short(str(o), 40) for o in options[:3])
+                rec = (
+                    f"Right now you're weighing: {names}. "
+                    + (
+                        f"Your confirmed direction is '{_short(decision_text, 90)}'. "
+                        if decision_text
+                        else (
+                            "Anchor on speed-to-learn versus long-term leverage, "
+                            "then confirm one choice in Decide. "
+                        )
+                    )
+                    + (f"Key constraint: {constraints[0]}." if constraints else "")
+                )
+            else:
+                rec = (
+                    f"No options exist for '{title}' yet. "
+                    "Fill your context summary and proceed to Explore — "
+                    "I'll push 3–4 distinct directions into the center pane."
+                )
+            return {
+                "reply": rec.strip(),
+                "suggested_prompts": [
+                    "What's my biggest risk?",
+                    "What should I do first?",
+                ],
+            }
+
+        if any(k in query for k in ("next", "first", "start", "plan", "do", "step", "execute")):
+            if first_action:
+                reply = f"Start here: {first_action}"
+            elif stage == "understand":
+                reply = (
+                    "Answer or skip one discovery prompt, review the editable objective, and click "
+                    "'Confirm context & explore'. "
+                    "I'll send distinct option cards straight into Explore."
+                )
+            elif stage == "explore":
+                reply = (
+                    "Shortlist the 1–2 directions that fit your constraints best, then continue to "
+                    "Challenge so I can surface assumptions and counterarguments."
+                )
+            elif stage == "challenge":
+                reply = (
+                    "Mark high-importance assumptions as 'Needs testing' or 'Accepted', answer the "
+                    "counterarguments honestly, then move to Decide to confirm your call."
+                )
+            else:
+                reply = (
+                    "Confirm your chosen direction in Decide so Execute can turn it into concrete "
+                    "milestones and tasks."
+                )
+            return {
+                "reply": reply,
+                "suggested_prompts": [
+                    "What's my biggest risk?",
+                    "Summarize my progress",
+                ],
+            }
+
+        if any(k in query for k in ("summar", "progress", "where", "status", "recap")):
+            parts = [f"Working on '{title}' (currently in {stage.title()})."]
+            if objective:
+                parts.append(f"Objective: {_short(objective, 110)}.")
+            if options:
+                parts.append(f"{len(options)} option(s) explored.")
+            if decision_text:
+                parts.append(f"Confirmed decision: {_short(decision_text, 90)}.")
+            if first_action:
+                parts.append(f"First action: {_short(first_action, 90)}.")
+            return {
+                "reply": " ".join(parts),
+                "suggested_prompts": ["What should I do first?", "What's my biggest risk?"],
+            }
+
+        # Helpful default grounded reply
+        constraint_line = (
+            f" Keeping your constraint in mind ({_short(str(constraints[0]), 70)}),"
+            if constraints
+            else ""
+        )
+        return {
+            "reply": (
+                f"Good question for {stage.title()}.{constraint_line} anchor every choice on your "
+                f"objective{': ' + _short(objective, 90) if objective else ' inside ' + title}. "
+                "Ask me to critique your riskiest assumption, "
+                "compare options, or outline the next step."
+            ),
+            "suggested_prompts": [
+                "What's my biggest risk?",
+                "Compare my top options",
+                "What should I do first?",
+            ],
         }

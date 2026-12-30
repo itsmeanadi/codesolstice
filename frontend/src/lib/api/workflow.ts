@@ -1,4 +1,5 @@
 import type {
+  AssistantResponse,
   AssumptionUserStatus,
   ChallengeResponse,
   DecideStateResponse,
@@ -216,4 +217,16 @@ export function deleteExecutionItem(projectId: string, itemId: string): Promise<
 // --- Report / Thinking Map ---
 export function getProjectReport(projectId: string): Promise<ReportResponse> {
   return apiRequest<ReportResponse>(`/api/v1/projects/${projectId}/report`);
+}
+
+// --- Right-pane AI Copilot ---
+export function askProjectAssistant(
+  projectId: string,
+  input: { message: string; active_stage: string },
+): Promise<AssistantResponse> {
+  return apiRequest<AssistantResponse>(`/api/v1/projects/${projectId}/assistant`, {
+    method: "POST",
+    body: input,
+    timeoutMs: 45_000,
+  });
 }
