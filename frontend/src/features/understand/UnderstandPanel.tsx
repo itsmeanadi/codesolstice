@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, HelpCircle, SkipForward, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  HelpCircle,
+  MessageSquare,
+  SkipForward,
+  Sparkles,
+  User,
+} from "lucide-react";
 
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { AILoadingBanner, ErrorState } from "../../components/ui/States";
 import { useToast } from "../../components/ui/Toast";
 import { ApiClientError } from "../../lib/api/client";
 import {
@@ -90,7 +99,7 @@ export function UnderstandPanel({
       return;
     }
     if (mode === "answer" && !answerDraft.trim()) {
-      setError("Write an answer, or choose Skip / Not sure.");
+      setError("Write a brief answer, or choose Not sure yet / Skip.");
       return;
     }
     setError(null);
@@ -106,6 +115,14 @@ export function UnderstandPanel({
       });
       onProjectUpdated(updated);
       setAnswerDraft("");
+      pushToast(
+        mode === "answer"
+          ? "Answer saved"
+          : mode === "not_sure"
+            ? "Marked as not sure yet"
+            : "Question skipped",
+        "info",
+      );
       const nextQ = await fetchNextQuestion(project.id);
       setQuestion(nextQ);
     } catch (err) {
@@ -156,7 +173,7 @@ export function UnderstandPanel({
         confirm,
       });
       onProjectUpdated(updated);
-      pushToast(confirm ? "Context confirmed" : "Context draft saved", "success");
+      pushToast(confirm ? "Context confirmed — moving to Explore" : "Context draft saved", "success");
       if (confirm) {
         onContinueToExplore();
       }
@@ -170,27 +187,32 @@ export function UnderstandPanel({
   }
 
   return (
-    <div className="space-y-5">
-      <Card>
+    <div className="space-y-4">
+      {/* Discovery card: AI question is the clear visual focus */}
+      <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-ink-950">Context discovery</h2>
-            <p className="mt-1 text-sm text-ink-700">
-              One focused question at a time. Skip anything you aren&apos;t sure about yet.
+            <h2 className="text-[22px] leading-snug text-ink-950">Context discovery</h2>
+            <p className="mt-1 text-[14.5px] text-ink-500">
+              One focused question at a time. Skip anything uncertain — nothing is guessed for you.
             </p>
           </div>
           <div className="flex items-center gap-2">
             {history.length > 0 && (
-              <Badge tone="neutral">{history.length} answered</Badge>
+              <Badge tone="success">
+                <CheckCircle2 className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                {history.length} logged
+              </Badge>
             )}
             {question?.is_demo_output && <Badge tone="warning">Demo AI</Badge>}
           </div>
         </div>
 
+        {/* Empty prompt to start discovery */}
         {!question && !questionLoading && (
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Button onClick={() => void loadQuestion()}>
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-3 rounded-[12px] bg-subtle p-5">
+            <Button size="lg" onClick={() => void loadQuestion()}>
+              <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               {history.length > 0 ? "Ask next question" : "Start discovery questions"}
             </Button>
             {history.length > 0 && (
@@ -201,22 +223,58 @@ export function UnderstandPanel({
           </div>
         )}
 
-        {questionLoading && (
-          <div className="mt-5 space-y-2" role="status" aria-label="Preparing question">
-            <div className="h-4 w-2/3 animate-pulse rounded bg-brand-100" />
-            <div className="h-3 w-1/2 animate-pulse rounded bg-border" />
+        {/* Meaningful AI loading banner — reserves height to avoid layout shift */}
+        {(questionLoading || summarizing) && (
+          <AILoadingBanner
+            message={
+              summarizing
+                ? "Synthesizing your context summary..."
+                : "Preparing your next clarifying question..."
+            }
+          />
+        )}
+
+        {questionLoading && !question && (
+          <div
+            className="min-h-[210px] animate-pulse space-y-3 rounded-[12px] border border-border bg-subtle p-5"
+            aria-hidden="true"
+          >
+            <div className="h-3 w-28 rounded bg-[#e2d8db]" />
+            <div className="h-5 w-4/5 rounded bg-[#dfd4d7]" />
+            <div className="h-3.5 w-3/5 rounded bg-[#e9e1e3]" />
+            <div className="mt-4 h-20 w-full rounded-[8px] bg-surface" />
           </div>
         )}
 
-        {question && !questionLoading && !question.ready_for_summary && question.question && (
-          <div className="mt-5 rounded-[12px] border border-border bg-rose-50/70 p-4">
-            <p className="text-xs font-medium text-brand-700">
-              Question {question.asked_count + 1}
+        {/* Active AI Question card — kept mounted during refresh to prevent layout shift */}
+        {question && !question.ready_for_summary && question.question && (
+          <div
+            className={`rounded-[12px] border border-[#dfc0c7] bg-[#fbf6f7] p-5 transition-opacity sm:p-6 ${
+              questionLoading ? "pointer-events-none opacity-60" : ""
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700">
+                <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                AI question · #{question.asked_count + 1}
+              </span>
+              {question.is_demo_output && <span className="text-xs text-ink-500">Demo AI</span>}
+            </div>
+
+            <p
+              className="mt-3 text-[21px] leading-[1.35] text-ink-950 sm:text-[23px]"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              {question.question}
             </p>
-            <p className="mt-1 text-base font-medium text-ink-950">{question.question}</p>
+
             {question.why_it_matters && (
-              <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-700">
-                <HelpCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-700" aria-hidden="true" />
+              <p className="mt-2.5 flex items-start gap-2 text-[13.5px] leading-relaxed text-ink-500">
+                <HelpCircle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-ink-500"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
                 <span>Why this matters: {question.why_it_matters}</span>
               </p>
             )}
@@ -226,14 +284,17 @@ export function UnderstandPanel({
               rows={3}
               maxLength={2000}
               value={answerDraft}
-              onChange={(e) => setAnswerDraft(e.target.value)}
-              placeholder="Write what you know so far..."
-              className="mt-4 w-full resize-y rounded-[10px] border border-border bg-canvas px-3 py-2 text-sm text-ink-950 placeholder:text-ink-500 focus:border-brand-700 focus:outline-none"
+              onChange={(e) => {
+                setAnswerDraft(e.target.value);
+                if (error) setError(null);
+              }}
+              placeholder="Share what you know so far in plain sentences..."
+              className="bs-input mt-5 resize-y text-[15px]"
             />
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-2">
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
-                  size="sm"
                   loading={submittingAnswer}
                   onClick={() => void handleAnswer("answer")}
                 >
@@ -253,7 +314,7 @@ export function UnderstandPanel({
                   disabled={submittingAnswer}
                   onClick={() => void handleAnswer("skip")}
                 >
-                  <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                  <SkipForward className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   Skip
                 </Button>
               </div>
@@ -269,74 +330,107 @@ export function UnderstandPanel({
           </div>
         )}
 
+        {/* Ready for summary state */}
         {question && !questionLoading && question.ready_for_summary && (
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border bg-rose-50 px-4 py-3">
-            <p className="text-sm text-ink-950">{question.why_it_matters}</p>
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-[#cfe2d8] bg-[#f7fbf9] p-5">
+            <div className="max-w-lg">
+              <p className="text-sm font-medium text-success">Enough context gathered</p>
+              <p className="mt-1 text-[14.5px] text-ink-700">{question.why_it_matters}</p>
+            </div>
             <Button loading={summarizing} onClick={() => void handleSummarize()}>
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               Generate context summary
             </Button>
           </div>
         )}
 
         {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-[10px] border border-danger/30 bg-rose-50 px-3 py-2 text-sm text-danger"
-          >
-            {error}
-          </div>
+          <ErrorState
+            title="Could not complete step"
+            message={error}
+            onRetry={question ? undefined : () => void loadQuestion()}
+          />
         )}
 
+        {/* Discovery log clearly separating AI questions from user answers */}
         {history.length > 0 && (
-          <details className="mt-5 border-t border-border pt-4" open>
-            <summary className="cursor-pointer text-sm font-medium text-ink-950">
+          <details className="border-t border-border pt-4" open>
+            <summary className="cursor-pointer text-[14px] font-medium text-ink-950">
               Discovery log ({history.length})
             </summary>
-            <ul className="mt-3 space-y-3">
-              {history.map((item) => (
-                <li
-                  key={item.id}
-                  className="rounded-[10px] border border-border bg-canvas px-3.5 py-2.5 text-sm"
-                >
-                  <p className="font-medium text-ink-950">{item.question}</p>
-                  {item.answer ? (
-                    <p className="mt-1 whitespace-pre-wrap text-ink-700">{item.answer}</p>
-                  ) : (
-                    <p className="mt-1 text-xs italic text-ink-500">
-                      {item.not_sure ? "Marked as not sure yet" : "Skipped"}
-                    </p>
-                  )}
-                </li>
-              ))}
+            <ul className="mt-4 space-y-3">
+              {history.map((item) => {
+                const answered = Boolean(item.answer);
+                return (
+                  <li
+                    key={item.id}
+                    className="rounded-[12px] bg-subtle p-4 text-[14px]"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="inline-flex items-start gap-2 font-medium text-ink-950">
+                        <MessageSquare
+                          className="mt-0.5 h-4 w-4 shrink-0 text-ink-500"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <span>{item.question}</span>
+                      </p>
+                      <Badge tone={answered ? "success" : "neutral"}>
+                        {answered ? (
+                          <>
+                            <CheckCircle2 className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                            Answered
+                          </>
+                        ) : item.not_sure ? (
+                          "Not sure"
+                        ) : (
+                          "Skipped"
+                        )}
+                      </Badge>
+                    </div>
+
+                    {item.answer && (
+                      <div className="mt-2.5 flex items-start gap-2 rounded-[8px] bg-surface px-3.5 py-2.5 text-ink-700">
+                        <User
+                          className="mt-0.5 h-4 w-4 shrink-0 text-brand-700"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <p className="whitespace-pre-wrap leading-relaxed">{item.answer}</p>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </details>
         )}
       </Card>
 
-      <Card>
+      {/* Editable Context Summary */}
+      <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-ink-950">Context summary</h2>
-            <p className="mt-1 text-sm text-ink-700">
-              Edit anything that feels inaccurate. One bullet per line for list fields.
+            <h2 className="text-[22px] leading-snug text-ink-950">Context summary</h2>
+            <p className="mt-1 text-[14.5px] text-ink-500">
+              Review and edit before exploring options. Enter one item per line for list fields.
             </p>
           </div>
           <div className="flex items-center gap-2">
             {ctx.is_demo_output && hasSummary && <Badge tone="warning">Demo AI draft</Badge>}
             {project.context_confirmed && (
               <Badge tone="success">
-                <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden="true" />
+                <CheckCircle2 className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
                 Confirmed
               </Badge>
             )}
           </div>
         </div>
 
-        <div className="mt-5 space-y-4">
+        <div className="space-y-5">
           <div>
-            <label htmlFor="ctx-objective" className="block text-sm font-medium text-ink-950">
-              Objective
+            <label htmlFor="ctx-objective" className="block text-[14px] font-medium text-ink-950">
+              Working objective
             </label>
             <input
               id="ctx-objective"
@@ -344,13 +438,13 @@ export function UnderstandPanel({
               value={objective}
               maxLength={1000}
               onChange={(e) => setObjective(e.target.value)}
-              placeholder="What specific progress are you aiming for?"
-              className="mt-1.5 w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 focus:border-brand-600 focus:outline-none"
+              placeholder="What specific outcome are you trying to achieve?"
+              className="bs-input mt-1.5 text-[15px] font-medium"
             />
           </div>
 
           <div>
-            <label htmlFor="ctx-summary" className="block text-sm font-medium text-ink-950">
+            <label htmlFor="ctx-summary" className="block text-[14px] font-medium text-ink-950">
               Overview
             </label>
             <textarea
@@ -360,13 +454,13 @@ export function UnderstandPanel({
               maxLength={2000}
               onChange={(e) => setSummaryText(e.target.value)}
               placeholder="Generate a summary above or write your own synthesis..."
-              className="mt-1.5 w-full resize-y rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 focus:border-brand-600 focus:outline-none"
+              className="bs-input mt-1.5 resize-y text-[14.5px]"
             />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="ctx-constraints" className="block text-sm font-medium text-ink-950">
+              <label htmlFor="ctx-constraints" className="block text-[14px] font-medium text-ink-950">
                 Constraints
               </label>
               <textarea
@@ -375,12 +469,12 @@ export function UnderstandPanel({
                 value={constraints}
                 onChange={(e) => setConstraints(e.target.value)}
                 placeholder="Time, budget, skills, commitments..."
-                className="mt-1.5 w-full resize-y rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 focus:border-brand-600 focus:outline-none"
+                className="bs-input mt-1.5 resize-y text-[14px]"
               />
             </div>
 
             <div>
-              <label htmlFor="ctx-criteria" className="block text-sm font-medium text-ink-950">
+              <label htmlFor="ctx-criteria" className="block text-[14px] font-medium text-ink-950">
                 Success criteria
               </label>
               <textarea
@@ -389,12 +483,12 @@ export function UnderstandPanel({
                 value={criteria}
                 onChange={(e) => setCriteria(e.target.value)}
                 placeholder="How will you know this is working?"
-                className="mt-1.5 w-full resize-y rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 focus:border-brand-600 focus:outline-none"
+                className="bs-input mt-1.5 resize-y text-[14px]"
               />
             </div>
 
             <div>
-              <label htmlFor="ctx-knowledge" className="block text-sm font-medium text-ink-950">
+              <label htmlFor="ctx-knowledge" className="block text-[14px] font-medium text-ink-950">
                 Current knowledge
               </label>
               <textarea
@@ -403,12 +497,12 @@ export function UnderstandPanel({
                 value={knowledge}
                 onChange={(e) => setKnowledge(e.target.value)}
                 placeholder="Facts you already know..."
-                className="mt-1.5 w-full resize-y rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 focus:border-brand-600 focus:outline-none"
+                className="bs-input mt-1.5 resize-y text-[14px]"
               />
             </div>
 
             <div>
-              <label htmlFor="ctx-attempts" className="block text-sm font-medium text-ink-950">
+              <label htmlFor="ctx-attempts" className="block text-[14px] font-medium text-ink-950">
                 Prior attempts
               </label>
               <textarea
@@ -417,13 +511,13 @@ export function UnderstandPanel({
                 value={attempts}
                 onChange={(e) => setAttempts(e.target.value)}
                 placeholder="What you already tried or ruled out..."
-                className="mt-1.5 w-full resize-y rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 focus:border-brand-600 focus:outline-none"
+                className="bs-input mt-1.5 resize-y text-[14px]"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="ctx-unknowns" className="block text-sm font-medium text-ink-950">
+            <label htmlFor="ctx-unknowns" className="block text-[14px] font-medium text-ink-950">
               Open unknowns
             </label>
             <textarea
@@ -432,12 +526,12 @@ export function UnderstandPanel({
               value={unknowns}
               onChange={(e) => setUnknowns(e.target.value)}
               placeholder="Things you still cannot verify yet..."
-              className="mt-1.5 w-full resize-y rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 focus:border-brand-600 focus:outline-none"
+              className="bs-input mt-1.5 resize-y text-[14px]"
             />
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <div className="flex flex-col-reverse justify-between gap-3 border-t border-border pt-5 sm:flex-row sm:items-center">
           <Button
             variant="secondary"
             loading={savingSummary}
@@ -445,9 +539,9 @@ export function UnderstandPanel({
           >
             Save draft
           </Button>
-          <Button loading={savingSummary} onClick={() => void handleSaveSummary(true)}>
+          <Button size="lg" loading={savingSummary} onClick={() => void handleSaveSummary(true)}>
             Confirm context &amp; explore
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </Button>
         </div>
       </Card>

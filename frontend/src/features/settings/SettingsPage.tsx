@@ -58,25 +58,23 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-[32px] leading-tight tracking-tight text-ink-950 sm:text-[38px]">
           Account &amp; auth
         </h1>
-        <p className="mt-1.5 text-sm text-ink-500">
-          Session status, AI provider mode, and authentication technology used in Brainstorm.
+        <p className="mt-1.5 text-[15px] text-ink-500">
+          Session status, AI provider mode, and authentication architecture powering Brainstorm.
         </p>
       </div>
 
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg text-ink-950">{user?.display_name}</h2>
-            <p className="font-mono text-xs text-ink-500">{user?.email}</p>
+            <h2 className="text-[20px] text-ink-950">{user?.display_name}</h2>
+            <p className="mt-0.5 font-mono text-xs text-ink-500">{user?.email}</p>
           </div>
-          <div className="flex gap-2">
-            {user?.is_demo && <Badge tone="warning">Demo session · auth skipped</Badge>}
-          </div>
+          {user?.is_demo && <Badge tone="warning">Demo session · auth skipped</Badge>}
         </div>
         <div className="flex flex-wrap gap-3 border-t border-border pt-4">
           <Button variant="secondary" loading={loggingOut} onClick={() => void handleLogout()}>
@@ -86,17 +84,17 @@ export function SettingsPage() {
       </Card>
 
       <Card className="space-y-4">
-        <div className="flex items-center gap-2 font-mono text-xs text-brand-700">
-          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+        <div className="flex items-center gap-2 text-xs font-medium text-brand-700">
+          <ShieldCheck className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           Authentication stack
         </div>
-        <p className="text-sm text-ink-700">
+        <p className="text-[14.5px] leading-relaxed text-ink-700">
           Sign-in is skippable in demo mode so judges can explore immediately. Underneath, the
           backend enforces the full authentication stack below:
         </p>
         <dl className="divide-y divide-border border-t border-b border-border text-sm">
           {AUTH_TECH_STACK.map((row) => (
-            <div key={row.label} className="grid gap-1 py-2.5 sm:grid-cols-[160px_1fr]">
+            <div key={row.label} className="grid gap-1 py-3 sm:grid-cols-[170px_1fr]">
               <dt className="font-mono text-xs text-ink-500">{row.label}</dt>
               <dd className="text-ink-950">{row.value}</dd>
             </div>
@@ -105,22 +103,22 @@ export function SettingsPage() {
       </Card>
 
       <Card className="space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg text-ink-950">AI provider mode</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[19px] text-ink-950">AI provider mode</h2>
           <Badge tone={aiProvider === "openai" ? "brand" : "warning"}>
             {aiProvider === "openai" ? "OpenAI (server-side)" : "Deterministic demo AI"}
           </Badge>
         </div>
-        <p className="text-sm text-ink-700">
+        <p className="text-[14.5px] leading-relaxed text-ink-700">
           {aiProvider === "openai"
             ? "AI requests run on the FastAPI backend using the configured OpenAI key. Keys are never exposed to the browser."
             : "No OpenAI key is configured on the server. Outputs are generated deterministically and clearly marked as Demo AI."}
         </p>
       </Card>
 
-      <Card className="space-y-3 border-danger/35">
-        <h2 className="text-lg text-danger">Delete account and data</h2>
-        <p className="text-sm text-ink-700">
+      <Card className="space-y-3 border-[#ecc2cb]">
+        <h2 className="text-[19px] text-danger">Delete account and data</h2>
+        <p className="text-[14.5px] text-ink-700">
           Permanently remove your profile along with all projects, options, decisions, and tasks.
         </p>
         <div>
@@ -146,7 +144,7 @@ export function SettingsPage() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1.5 w-full rounded-[10px] border border-border bg-canvas px-3 py-2 text-sm text-ink-950 focus:border-brand-700 focus:outline-none"
+              className="bs-input mt-1.5"
             />
           </div>
         )}
@@ -155,7 +153,7 @@ export function SettingsPage() {
             {deleteError}
           </p>
         )}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-6 flex justify-end gap-2.5">
           <Button variant="secondary" onClick={() => setDeleteOpen(false)} disabled={deleting}>
             Cancel
           </Button>

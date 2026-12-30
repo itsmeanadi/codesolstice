@@ -94,7 +94,7 @@ def seed_demo_project_for_user(db: Session, user: User) -> Project:
             ],
             "summary_for_user_confirmation": (
                 "Goal: facilitate 25+ peer textbook swaps in 2 weeks with zero budget and "
-                "5 volunteer hours/week. Sample seeded demo data for exploring Brainstorm."
+                "5 volunteer hours/week before classes begin."
             ),
             "is_demo_output": True,
         },

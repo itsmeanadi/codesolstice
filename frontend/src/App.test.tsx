@@ -157,7 +157,7 @@ describe("Brainstorm auth and project workspace flow", () => {
 
     render(<App />);
 
-    await screen.findByText(/AI thinking workspace for builders/i);
+    await screen.findByText(/AI thinking workspace that challenges your plan/i);
     expect(window.location.pathname).toBe("/");
     expect(screen.getAllByRole("button", { name: /Open workspace/i }).length).toBeGreaterThan(0);
   });

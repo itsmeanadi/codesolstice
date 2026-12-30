@@ -14,7 +14,9 @@ from app.models import (
     Project,
     ProjectEvent,
     ProjectStatus,
+    RunStatus,
     WorkflowRun,
+    WorkflowStage,
 )
 from app.schemas.projects import (
     ProjectCounts,
@@ -143,6 +145,59 @@ def create_project(db: Session, user_id: UUID, payload: ProjectCreate) -> Projec
     return get_project_detail(db, user_id, project.id)
 
 
+def _infer_restored_status(db: Session, project: Project) -> ProjectStatus:
+    has_exec = (
+        db.scalar(
+            select(ExecutionItem.id).where(ExecutionItem.project_id == project.id).limit(1)
+        )
+        is not None
+    )
+    has_decision = (
+        db.scalar(
+            select(Decision.id)
+            .where(Decision.project_id == project.id, Decision.is_active.is_(True))
+            .limit(1)
+        )
+        is not None
+    )
+    if has_exec or has_decision:
+        return ProjectStatus.EXECUTE
+    has_decide_run = (
+        db.scalar(
+            select(WorkflowRun.id)
+            .where(
+                WorkflowRun.project_id == project.id,
+                WorkflowRun.stage == WorkflowStage.DECIDE,
+                WorkflowRun.status == RunStatus.SUCCEEDED,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+    if has_decide_run:
+        return ProjectStatus.DECIDE
+    has_challenge_run = (
+        db.scalar(
+            select(WorkflowRun.id)
+            .where(
+                WorkflowRun.project_id == project.id,
+                WorkflowRun.stage == WorkflowStage.CHALLENGE,
+                WorkflowRun.status == RunStatus.SUCCEEDED,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+    if has_challenge_run:
+        return ProjectStatus.CHALLENGE
+    has_options = (
+        db.scalar(select(Option.id).where(Option.project_id == project.id).limit(1)) is not None
+    )
+    if has_options or project.context_confirmed:
+        return ProjectStatus.EXPLORE
+    return ProjectStatus.UNDERSTAND
+
+
 def update_project(
     db: Session,
     user_id: UUID,
@@ -165,12 +220,14 @@ def update_project(
 
     if payload.status is not None and payload.status != project.status:
         prev_status = project.status
-        project.status = payload.status
-        changed_fields.append("status")
-        if payload.status == ProjectStatus.ARCHIVED:
-            event_type = "project.archived"
-        elif prev_status == ProjectStatus.ARCHIVED:
+        if prev_status == ProjectStatus.ARCHIVED and payload.status != ProjectStatus.ARCHIVED:
+            project.status = _infer_restored_status(db, project)
             event_type = "project.restored"
+        else:
+            project.status = payload.status
+            if payload.status == ProjectStatus.ARCHIVED:
+                event_type = "project.archived"
+        changed_fields.append("status")
 
     if changed_fields:
         db.add(

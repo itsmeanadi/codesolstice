@@ -5,10 +5,14 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  CheckCircle2,
   Map as MapIcon,
+  PanelRightClose,
+  PanelRightOpen,
   Trash2,
 } from "lucide-react";
 
+import { useActiveProject } from "../../app/providers/ActiveProjectProvider";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -16,7 +20,11 @@ import { Dialog } from "../../components/ui/Dialog";
 import { SaveIndicator, type SaveState } from "../../components/ui/SaveIndicator";
 import { ErrorState, LoadingSkeleton } from "../../components/ui/States";
 import { useToast } from "../../components/ui/Toast";
-import { StageStepper, type StageKey } from "../../components/workflow/StageStepper";
+import {
+  StageStepper,
+  type StageKey,
+} from "../../components/workflow/StageStepper";
+import { computeWorkflowProgress } from "../../lib/workflowProgress";
 import { ChallengePanel } from "../challenge/ChallengePanel";
 import { DecidePanel } from "../decide/DecidePanel";
 import { ExecutePanel } from "../execute/ExecutePanel";
@@ -26,6 +34,8 @@ import { UnderstandPanel } from "../understand/UnderstandPanel";
 import { ApiClientError } from "../../lib/api/client";
 import { deleteProject, getProject, updateProject } from "../../lib/api/projects";
 import type { ProjectDetail, ProjectStatus } from "../../types/api";
+
+const SNAPSHOT_KEY = "brainstorm_snapshot_open";
 
 function statusToStage(status: ProjectStatus): StageKey {
   if (
@@ -40,10 +50,15 @@ function statusToStage(status: ProjectStatus): StageKey {
   return status === "completed" ? "execute" : "understand";
 }
 
+function isSampleTitle(title: string): boolean {
+  return title.trim().toLowerCase().startsWith("[sample]");
+}
+
 export function ProjectWorkspacePage() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const { pushToast } = useToast();
+  const { setActiveProject } = useActiveProject();
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,35 +67,83 @@ export function ProjectWorkspacePage() {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [activeStage, setActiveStage] = useState<StageKey>("understand");
   const [showMap, setShowMap] = useState(false);
+  const [snapshotOpen, setSnapshotOpen] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem(SNAPSHOT_KEY);
+      return saved === null ? true : saved === "1";
+    } catch {
+      return true;
+    }
+  });
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const loadProject = useCallback(async (preserveStage = false) => {
-    if (!projectId) {
-      return;
-    }
-    if (!preserveStage) {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const data = await getProject(projectId);
-      setProject(data);
-      setTitleDraft(data.title);
-      if (!preserveStage) {
-        setActiveStage(statusToStage(data.status));
+  function toggleSnapshot() {
+    setSnapshotOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SNAPSHOT_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage restrictions
       }
-      setSaveState("idle");
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "Could not load project.");
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
+      return next;
+    });
+  }
+
+  const loadProject = useCallback(
+    async (preserveStage = false) => {
+      if (!projectId) {
+        return;
+      }
+      if (!preserveStage) {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const data = await getProject(projectId);
+        setProject(data);
+        setTitleDraft(data.title);
+        if (!preserveStage) {
+          setActiveStage(statusToStage(data.status));
+        }
+        setSaveState("idle");
+      } catch (err) {
+        setError(err instanceof ApiClientError ? err.message : "Could not load project.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [projectId],
+  );
 
   useEffect(() => {
     void loadProject(false);
   }, [loadProject]);
+
+  // Keep sidebar context card synced with current project using the single progress helper
+  useEffect(() => {
+    if (!project) {
+      return;
+    }
+    const progress = computeWorkflowProgress({
+      status: project.status,
+      activeStage,
+      contextConfirmed: project.context_confirmed,
+      counts: project.counts,
+      staleStages: project.stale_stages,
+    });
+    setActiveProject({
+      id: project.id,
+      title: project.title,
+      status: project.status,
+      stageLabel: progress.currentStageLabel,
+      progressPct: progress.progressPct,
+    });
+  }, [project, activeStage, setActiveProject]);
+
+  useEffect(() => {
+    return () => setActiveProject(null);
+  }, [setActiveProject]);
 
   async function saveTitle(nextTitle: string) {
     if (!project) {
@@ -159,7 +222,7 @@ export function ProjectWorkspacePage() {
           to="/projects"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 hover:text-brand-700"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           Back to projects
         </Link>
         <ErrorState
@@ -172,76 +235,120 @@ export function ProjectWorkspacePage() {
   }
 
   const isActiveStageStale = project.stale_stages.includes(activeStage);
+  const sample = isSampleTitle(project.title);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/projects"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 hover:text-brand-700"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Projects
-        </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          <SaveIndicator state={saveState} />
-          <Button
-            variant={showMap ? "primary" : "secondary"}
-            size="sm"
-            onClick={() => setShowMap((v) => !v)}
-          >
-            <MapIcon className="h-4 w-4" aria-hidden="true" />
-            Thinking Map
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => void toggleArchive()}>
-            {project.status === "archived" ? (
-              <>
-                <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
-                Restore
-              </>
-            ) : (
-              <>
-                <Archive className="h-4 w-4" aria-hidden="true" />
-                Archive
-              </>
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setDeleteOpen(true)}
-            className="text-danger hover:bg-rose-50 hover:text-danger"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-            Delete
-          </Button>
+    <div className="space-y-4">
+      {/* Compact aligned header: back link, title, utility actions */}
+      <div className="space-y-2.5 border-b border-border pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <Link
+              to="/projects"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 hover:text-brand-700"
+            >
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              Projects
+            </Link>
+            <span className="text-border" aria-hidden="true">
+              /
+            </span>
+            <SaveIndicator state={saveState} />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant={showMap ? "primary" : "secondary"}
+              size="sm"
+              onClick={() => setShowMap((v) => !v)}
+            >
+              <MapIcon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              {showMap ? "Hide map" : "Thinking Map"}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={toggleSnapshot}
+              aria-expanded={snapshotOpen}
+              aria-controls="thinking-snapshot-panel"
+            >
+              {snapshotOpen ? (
+                <>
+                  <PanelRightClose className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Hide snapshot</span>
+                </>
+              ) : (
+                <>
+                  <PanelRightOpen className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Show snapshot</span>
+                </>
+              )}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void toggleArchive()}>
+              {project.status === "archived" ? (
+                <>
+                  <ArchiveRestore className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Restore</span>
+                </>
+              ) : (
+                <>
+                  <Archive className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Archive</span>
+                </>
+              )}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setDeleteOpen(true)}
+              aria-label="Delete project"
+              className="text-danger hover:bg-[#fbecef] hover:text-danger"
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span className="hidden sm:inline">Delete</span>
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label htmlFor="workspace-title" className="sr-only">
+            Project title
+          </label>
+          <input
+            id="workspace-title"
+            type="text"
+            value={titleDraft}
+            maxLength={200}
+            onChange={(e) => setTitleDraft(e.target.value)}
+            onBlur={() => void saveTitle(titleDraft)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.currentTarget.blur();
+              }
+            }}
+            className="min-w-[200px] flex-1 rounded-[8px] border border-transparent bg-transparent px-1 py-0.5 text-[24px] leading-tight tracking-tight text-ink-950 transition-colors hover:border-border focus:border-brand-700 focus:bg-surface focus:outline-none sm:text-[30px]"
+            style={{ fontFamily: "var(--font-display)" }}
+          />
+          <div className="flex items-center gap-2">
+            {sample && <Badge tone="neutral">Walkthrough example</Badge>}
+            {project.status === "archived" && <Badge tone="neutral">Archived</Badge>}
+          </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <label htmlFor="workspace-title" className="sr-only">
-          Project title
-        </label>
-        <input
-          id="workspace-title"
-          type="text"
-          value={titleDraft}
-          maxLength={200}
-          onChange={(e) => setTitleDraft(e.target.value)}
-          onBlur={() => void saveTitle(titleDraft)}
-          className="min-w-[240px] flex-1 rounded-[10px] border border-transparent bg-transparent px-1 py-1 text-[28px] font-normal tracking-tight text-ink-950 hover:border-border focus:border-brand-700 focus:bg-surface focus:outline-none"
-          style={{ fontFamily: "var(--font-display)" }}
-        />
-        {project.status === "archived" && <Badge tone="neutral">Archived</Badge>}
-      </div>
-
+      {/* Full-width spacious Thinking Map panel when opened */}
       {showMap && (
-        <ThinkingMapPanel projectId={project.id} onClose={() => setShowMap(false)} />
+        <div className="bs-stage-enter">
+          <ThinkingMapPanel projectId={project.id} onClose={() => setShowMap(false)} />
+        </div>
       )}
 
+      {/* Prominent 5-stage progress stepper */}
       <StageStepper
         currentStatus={project.status}
         activeStage={activeStage}
+        contextConfirmed={project.context_confirmed}
+        counts={project.counts}
         staleStages={project.stale_stages}
         onSelectStage={setActiveStage}
       />
@@ -249,18 +356,33 @@ export function ProjectWorkspacePage() {
       {isActiveStageStale && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-[12px] border border-warning/35 bg-rose-50 px-4 py-3 text-sm text-ink-950"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-[12px] border border-[#e8cd9f] bg-[#fbf3e6] px-4 py-2.5 text-[13.5px] text-ink-950"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-          <p>
-            An earlier stage changed after this output was created. Regenerate when you want updated
-            suggestions — your edited items remain preserved.
-          </p>
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <p className="leading-snug">
+              <span className="font-medium text-warning">Context changed upstream.</span>{" "}
+              Regenerate this stage when you want refreshed suggestions — your edited items stay
+              safe.
+            </p>
+          </div>
+          <Badge tone="warning">Needs refresh</Badge>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1.6fr_0.9fr] lg:items-start">
-        <div className="min-w-0">
+      {/* Balanced main content + collapsible right-side Thinking Snapshot */}
+      <div
+        className={
+          snapshotOpen
+            ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start xl:grid-cols-[minmax(0,1fr)_328px]"
+            : "grid grid-cols-1"
+        }
+      >
+        <div key={activeStage} className="bs-stage-enter min-w-0">
           {activeStage === "understand" && (
             <UnderstandPanel
               project={project}
@@ -305,53 +427,100 @@ export function ProjectWorkspacePage() {
           )}
         </div>
 
-        <aside aria-label="Thinking map summary" className="space-y-4 lg:sticky lg:top-6">
-          <Card className="p-5">
-            <h2 className="text-sm font-semibold text-ink-950">Original prompt</h2>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-700">
-              {project.original_prompt}
-            </p>
-          </Card>
+        {snapshotOpen && (
+          <aside
+            id="thinking-snapshot-panel"
+            aria-label="Thinking snapshot"
+            className="space-y-3 lg:sticky lg:top-5"
+          >
+            <Card className="space-y-3.5 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[13.5px] font-medium text-ink-950">Thinking snapshot</h2>
+                <button
+                  type="button"
+                  onClick={toggleSnapshot}
+                  aria-label="Collapse thinking snapshot"
+                  className="cursor-pointer rounded-[6px] p-1 text-ink-500 hover:bg-subtle hover:text-ink-950"
+                >
+                  <PanelRightClose className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </div>
 
-          <Card className="p-5">
-            <h2 className="text-sm font-semibold text-ink-950">Thinking snapshot</h2>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex justify-between gap-2">
-                <dt className="text-ink-500">Objective</dt>
-                <dd className="max-w-[65%] truncate text-right font-medium text-ink-950">
-                  {project.objective || "Not set yet"}
-                </dd>
+              <div className="rounded-[10px] bg-subtle px-3 py-2.5">
+                <p className="text-[11px] font-medium text-ink-500">Original prompt</p>
+                <p className="mt-1 line-clamp-5 whitespace-pre-wrap text-[13px] leading-relaxed text-ink-700">
+                  {project.original_prompt}
+                </p>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-ink-500">Context confirmed</dt>
-                <dd className="font-medium text-ink-950">
-                  {project.context_confirmed ? "Yes" : "Not yet"}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-ink-500">Options explored</dt>
-                <dd className="font-medium text-ink-950">{project.counts.options}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-ink-500">Confirmed decisions</dt>
-                <dd className="font-medium text-ink-950">{project.counts.decisions}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-ink-500">Execution items</dt>
-                <dd className="font-medium text-ink-950">{project.counts.execution_items}</dd>
-              </div>
-            </dl>
-          </Card>
-        </aside>
+
+              <dl className="space-y-2 border-t border-border pt-3 text-[13px]">
+                <div className="space-y-0.5">
+                  <dt className="text-[11.5px] text-ink-500">Objective</dt>
+                  <dd className="leading-snug text-ink-950">
+                    {project.objective || "Not confirmed yet"}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <dt className="text-ink-500">Context</dt>
+                  <dd className="inline-flex items-center gap-1 font-medium text-ink-950">
+                    {project.context_confirmed ? (
+                      <>
+                        <CheckCircle2
+                          className="h-3.5 w-3.5 text-success"
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                        Confirmed
+                      </>
+                    ) : (
+                      "Draft"
+                    )}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-ink-500">Options explored</dt>
+                  <dd className="tabular-nums font-medium text-ink-950">
+                    {project.counts.options}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-ink-500">Confirmed decisions</dt>
+                  <dd className="tabular-nums font-medium text-ink-950">
+                    {project.counts.decisions}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-ink-500">Execution items</dt>
+                  <dd className="tabular-nums font-medium text-ink-950">
+                    {project.counts.execution_items}
+                  </dd>
+                </div>
+              </dl>
+
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setShowMap(true);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="w-full"
+              >
+                <MapIcon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Open Thinking Map
+              </Button>
+            </Card>
+          </aside>
+        )}
       </div>
 
       <Dialog
         open={deleteOpen}
         onClose={() => !deleting && setDeleteOpen(false)}
         title="Delete project?"
-        description="This permanently removes this project and all associated records."
+        description="This permanently removes this project along with its context, options, decisions, and tasks."
       >
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2.5">
           <Button variant="secondary" onClick={() => setDeleteOpen(false)} disabled={deleting}>
             Cancel
           </Button>

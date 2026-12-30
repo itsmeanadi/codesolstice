@@ -47,37 +47,37 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-full max-w-sm flex-col gap-2"
+        className="pointer-events-none fixed right-4 bottom-4 left-4 z-50 flex flex-col items-end gap-2 sm:left-auto sm:w-full sm:max-w-sm"
       >
         {items.map((item) => (
           <div
             key={item.id}
             role={item.tone === "error" ? "alert" : "status"}
             className={cn(
-              "pointer-events-auto flex items-start gap-2.5 rounded-[12px] bg-surface px-4 py-3 text-sm text-ink-950",
+              "bs-toast-in pointer-events-auto flex w-full items-start gap-2.5 rounded-[12px] bg-surface px-4 py-3 text-[14px] text-ink-950",
               item.tone === "success" && "ring-1 ring-[#b8dcc9]",
               item.tone === "error" && "ring-1 ring-[#e9bac5]",
               item.tone === "info" && "ring-1 ring-border",
             )}
-            style={{ boxShadow: "0 10px 28px rgba(23, 20, 23, 0.14)" }}
+            style={{ boxShadow: "0 12px 32px rgba(23, 20, 23, 0.14)" }}
           >
             {item.tone === "success" && (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" strokeWidth={1.75} aria-hidden="true" />
             )}
             {item.tone === "error" && (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
             )}
             {item.tone === "info" && (
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-ink-700" strokeWidth={1.75} aria-hidden="true" />
             )}
-            <p className="flex-1">{item.message}</p>
+            <p className="flex-1 leading-snug">{item.message}</p>
             <button
               type="button"
               onClick={() => dismiss(item.id)}
               aria-label="Dismiss notification"
-              className="cursor-pointer rounded p-0.5 text-ink-500 hover:text-ink-950"
+              className="cursor-pointer rounded p-0.5 text-ink-500 hover:bg-subtle hover:text-ink-950"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
         ))}

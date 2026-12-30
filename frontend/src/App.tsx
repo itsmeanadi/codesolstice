@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
+import { ActiveProjectProvider } from "./app/providers/ActiveProjectProvider";
 import { AuthProvider, useAuth } from "./app/providers/AuthProvider";
 import { AppShell } from "./components/layout/AppShell";
 import { LoadingSkeleton } from "./components/ui/States";
@@ -16,7 +17,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1100px] px-6 py-12">
+      <div className="mx-auto max-w-[1280px] px-6 py-12">
         <LoadingSkeleton lines={3} />
       </div>
     );
@@ -72,9 +73,11 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <ToastProvider>
-          <AppRoutes />
-        </ToastProvider>
+        <ActiveProjectProvider>
+          <ToastProvider>
+            <AppRoutes />
+          </ToastProvider>
+        </ActiveProjectProvider>
       </AuthProvider>
     </BrowserRouter>
   );

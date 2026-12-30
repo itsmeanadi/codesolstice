@@ -1,94 +1,238 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { FolderKanban, HelpCircle, Home, Menu, Plus, Settings, ShieldCheck, X } from "lucide-react";
+import {
+  FolderKanban,
+  HelpCircle,
+  Home,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Settings,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 
+import { useActiveProject } from "../../app/providers/ActiveProjectProvider";
 import { useAuth } from "../../app/providers/AuthProvider";
 import { cn } from "../../lib/utils";
-import { Badge } from "../ui/Badge";
 import { BrandMark } from "../ui/BrandMark";
 
-const NAV_ITEMS = [
+const COLLAPSE_KEY = "brainstorm_sidebar_collapsed";
+
+const PRIMARY_NAV = [
   { to: "/", label: "Home", icon: Home },
   { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/projects?new=1", label: "New session", icon: Plus },
+] as const;
+
+const UTILITY_NAV = [
   { to: "/help", label: "How it works", icon: HelpCircle },
   { to: "/settings", label: "Account & auth", icon: Settings },
 ] as const;
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+function displayProjectTitle(title: string): string {
+  return title.replace(/^\[Sample\]\s*/i, "");
+}
+
+function SidebarContent({
+  collapsed,
+  onToggleCollapse,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onToggleCollapse?: () => void;
+  onNavigate?: () => void;
+}) {
   const { user, aiProvider } = useAuth();
+  const { activeProject } = useActiveProject();
   const location = useLocation();
   const navigate = useNavigate();
 
+  const onProjectRoute = location.pathname.startsWith("/projects/") && Boolean(activeProject);
+  const initials = (user?.display_name ?? "DT")
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
+  const renderItem = ({
+    to,
+    label,
+    icon: Icon,
+  }: {
+    to: string;
+    label: string;
+    icon: typeof Home;
+  }) => {
+    const isNew = to.includes("new=1");
+    const active = isNew
+      ? location.pathname === "/projects" && location.search.includes("new=1")
+      : to === "/projects"
+        ? location.pathname === "/projects" && !location.search.includes("new=1")
+        : location.pathname === to;
+
+    return (
+      <NavLink
+        key={to}
+        to={to}
+        title={collapsed ? label : undefined}
+        onClick={onNavigate}
+        className={cn(
+          "dt-btn flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14.5px] font-medium transition-colors",
+          collapsed && "justify-center px-0",
+          active
+            ? "bg-brand-100 text-brand-700"
+            : "text-ink-700 hover:bg-subtle hover:text-ink-950",
+        )}
+      >
+        <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+        {!collapsed && <span className="truncate">{label}</span>}
+      </NavLink>
+    );
+  };
+
   return (
     <div className="flex h-full flex-col bg-surface">
-      <div className="flex items-center gap-2.5 px-5 py-5">
+      {/* Brand header */}
+      <div
+        className={cn(
+          "flex h-[68px] items-center px-4",
+          collapsed ? "justify-center" : "justify-between",
+        )}
+      >
         <button
           type="button"
           onClick={() => {
             navigate("/");
             onNavigate?.();
           }}
+          title={collapsed ? "Brainstorm home" : undefined}
           className="flex cursor-pointer items-center gap-2.5 text-left"
         >
           <BrandMark className="h-5 w-5 shrink-0" />
-          <span
-            className="text-[19px] tracking-tight text-ink-950"
-            style={{ fontFamily: "var(--font-display)" }}
-          >
-            Brainstorm
-          </span>
+          {!collapsed && (
+            <span
+              className="text-[19px] tracking-tight text-ink-950"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Brainstorm
+            </span>
+          )}
         </button>
+
+        {onToggleCollapse && !collapsed && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] text-ink-500 transition-colors hover:bg-subtle hover:text-ink-950"
+          >
+            <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-3 py-2">
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
-          const isNew = to.includes("new=1");
-          const active = isNew
-            ? location.pathname === "/projects" && location.search.includes("new=1")
-            : location.pathname === to && !location.search.includes("new=1");
-          return (
-            <NavLink
-              key={to}
-              to={to}
-              onClick={onNavigate}
-              className={cn(
-                "flex items-center gap-2.5 rounded-[8px] px-3 py-2 text-[14px] font-medium transition-colors",
-                active
-                  ? "bg-[#f6e8eb] text-brand-700"
-                  : "text-ink-700 hover:bg-rose-50 hover:text-ink-950",
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{label}</span>
-            </NavLink>
-          );
-        })}
-      </nav>
-
-      <div className="space-y-3 border-t border-border px-4 py-4">
-        <div className="flex flex-wrap gap-1.5">
-          <Badge tone={aiProvider === "openai" ? "brand" : "warning"}>
-            {aiProvider === "openai" ? "OpenAI live" : "Demo AI"}
-          </Badge>
-          {user?.is_demo && <Badge tone="neutral">Auth skipped</Badge>}
+      {/* Expand button when collapsed */}
+      {onToggleCollapse && collapsed && (
+        <div className="mb-2 flex justify-center">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] text-ink-500 transition-colors hover:bg-subtle hover:text-ink-950"
+          >
+            <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+          </button>
         </div>
+      )}
 
-        {user && (
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-ink-950">{user.display_name}</p>
-            <p className="truncate text-xs text-ink-500">
-              {user.is_demo ? "demo@brainstorm.local" : user.email}
-            </p>
+      {/* Primary navigation */}
+      <nav aria-label="Primary navigation" className="flex-1 space-y-6 overflow-y-auto px-3 py-3">
+        <div className="space-y-1">{PRIMARY_NAV.map(renderItem)}</div>
+
+        {/* Active project context */}
+        {onProjectRoute && activeProject && !collapsed && (
+          <div className="rounded-[12px] bg-subtle p-3.5">
+            <p className="text-[11px] font-medium text-ink-500">Current session</p>
+            <button
+              type="button"
+              onClick={() => {
+                navigate(`/projects/${activeProject.id}`);
+                onNavigate?.();
+              }}
+              className="mt-1 block w-full cursor-pointer truncate text-left text-[13.5px] font-medium text-ink-950 hover:text-brand-700"
+              title={displayProjectTitle(activeProject.title)}
+            >
+              {displayProjectTitle(activeProject.title)}
+            </button>
+            <div className="mt-2.5 flex items-center justify-between text-[11.5px] text-ink-500">
+              <span>{activeProject.stageLabel}</span>
+              <span className="tabular-nums font-medium text-ink-700">
+                {activeProject.progressPct}%
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#e3dadd]">
+              <div
+                className="h-full rounded-full bg-brand-700 transition-[width] duration-300"
+                style={{ width: `${activeProject.progressPct}%` }}
+              />
+            </div>
           </div>
         )}
 
-        <div className="rounded-[8px] bg-rose-50 px-3 py-2">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-700">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand-700" aria-hidden="true" />
-            Argon2id · HttpOnly · CSRF
-          </p>
-        </div>
+        <div className="space-y-1">{UTILITY_NAV.map(renderItem)}</div>
+      </nav>
+
+      {/* Compact polished profile + environment card */}
+      <div className={cn("p-3", collapsed ? "flex justify-center" : "")}>
+        {collapsed ? (
+          <button
+            type="button"
+            onClick={() => navigate("/settings")}
+            title={`${user?.display_name ?? "Account"} · ${aiProvider === "openai" ? "OpenAI live" : "Demo AI"}`}
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-subtle text-xs font-medium text-ink-950 hover:bg-brand-100 hover:text-brand-700"
+          >
+            {initials || "BS"}
+          </button>
+        ) : (
+          <div className="rounded-[12px] bg-subtle p-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface text-xs font-medium text-brand-700 ring-1 ring-border">
+                {initials || "BS"}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13.5px] font-medium text-ink-950">
+                  {user?.display_name ?? "Workspace"}
+                </p>
+                <p className="truncate text-[12px] text-ink-500">
+                  {user?.is_demo ? "Demo · Auth skipped" : user?.email}
+                </p>
+              </div>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between gap-2 text-[11.5px] text-ink-500">
+              <span className="inline-flex items-center gap-1 font-medium text-ink-700">
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    aiProvider === "openai" ? "bg-success" : "bg-warning",
+                  )}
+                  aria-hidden="true"
+                />
+                {aiProvider === "openai" ? "OpenAI live" : "Demo AI mode"}
+              </span>
+              <span
+                className="inline-flex items-center gap-1 text-ink-500"
+                title="Real auth uses Argon2id, HttpOnly cookies, and CSRF double-submit"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-brand-700" strokeWidth={1.75} aria-hidden="true" />
+                Argon2id
+              </span>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -96,6 +240,27 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem(COLLAPSE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const location = useLocation();
+  const { activeProject } = useActiveProject();
+
+  function toggleCollapse() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage restrictions
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (!drawerOpen) {
@@ -112,35 +277,48 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-canvas text-ink-950 lg:flex">
-      {/* Desktop sidebar */}
-      <aside className="hidden w-[256px] shrink-0 border-r border-border bg-surface lg:sticky lg:top-0 lg:block lg:h-screen">
-        <SidebarContent />
+      {/* Desktop collapsible sidebar */}
+      <aside
+        className={cn(
+          "hidden shrink-0 border-r border-border bg-surface transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-screen",
+          collapsed ? "w-[74px]" : "w-[252px]",
+        )}
+      >
+        <SidebarContent collapsed={collapsed} onToggleCollapse={toggleCollapse} />
       </aside>
 
-      {/* Mobile header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-canvas px-4 py-3 lg:hidden">
-        <div className="flex items-center gap-2">
-          <BrandMark className="h-5 w-5" />
-          <span className="text-[17px] text-ink-950" style={{ fontFamily: "var(--font-display)" }}>
+      {/* Mobile / tablet header */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-canvas/95 px-4 py-3 backdrop-blur-sm lg:hidden">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <BrandMark className="h-5 w-5 shrink-0" />
+          <span
+            className="text-[17px] text-ink-950"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
             Brainstorm
           </span>
+          {location.pathname.startsWith("/projects/") && activeProject && (
+            <span className="hidden truncate border-l border-border pl-2.5 text-xs text-ink-500 sm:inline">
+              {displayProjectTitle(activeProject.title)}
+            </span>
+          )}
         </div>
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
           aria-label="Open navigation menu"
           aria-expanded={drawerOpen}
-          className="cursor-pointer rounded-[8px] border border-border p-2 text-ink-950 hover:bg-surface"
+          className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-surface text-ink-950 hover:bg-subtle"
         >
-          <Menu className="h-5 w-5" aria-hidden="true" />
+          <Menu className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
         </button>
       </header>
 
-      {/* Mobile drawer */}
+      {/* Mobile / tablet slide-over drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div
-            className="fixed inset-0 bg-[#171417]/40"
+            className="bs-backdrop-in fixed inset-0 bg-[#171417]/42"
             onClick={() => setDrawerOpen(false)}
             aria-hidden="true"
           />
@@ -148,24 +326,30 @@ export function AppShell({ children }: { children: ReactNode }) {
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
-            className="relative flex h-full w-[268px] max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl"
+            className="bs-dialog-in relative flex h-full w-[272px] max-w-[85vw] flex-col border-r border-border bg-surface"
+            style={{ boxShadow: "0 18px 48px rgba(23, 20, 23, 0.2)" }}
           >
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
               aria-label="Close navigation menu"
-              className="absolute top-4 right-3 cursor-pointer rounded-[8px] p-1.5 text-ink-500 hover:bg-rose-50 hover:text-ink-950"
+              className="absolute top-4 right-3 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] text-ink-500 hover:bg-subtle hover:text-ink-950"
             >
-              <X className="h-5 w-5" aria-hidden="true" />
+              <X className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
             </button>
-            <SidebarContent onNavigate={() => setDrawerOpen(false)} />
+            <SidebarContent collapsed={false} onNavigate={() => setDrawerOpen(false)} />
           </aside>
         </div>
       )}
 
-      {/* Main content */}
+      {/* Main content container */}
       <main className="min-w-0 flex-1 bg-canvas">
-        <div className="mx-auto max-w-[1160px] px-4 py-6 sm:px-8 sm:py-9">{children}</div>
+        <div
+          key={location.pathname}
+          className="bs-page-enter mx-auto max-w-[1380px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8"
+        >
+          {children}
+        </div>
       </main>
     </div>
   );

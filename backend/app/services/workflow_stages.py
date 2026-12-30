@@ -417,6 +417,12 @@ def confirm_decision(
     existing_active = db.scalars(
         select(Decision).where(Decision.project_id == project.id, Decision.is_active.is_(True))
     ).all()
+    prev_decision = existing_active[0] if existing_active else None
+    decision_changed = (
+        prev_decision is None
+        or prev_decision.selected_option_id != payload.selected_option_id
+        or prev_decision.decision_text.strip() != payload.decision_text.strip()
+    )
     for prev in existing_active:
         prev.is_active = False
 
@@ -438,7 +444,7 @@ def confirm_decision(
     has_exec = db.scalar(
         select(ExecutionItem.id).where(ExecutionItem.project_id == project.id).limit(1)
     )
-    if has_exec is not None:
+    if has_exec is not None and decision_changed:
         _mark_stale(project, ["execute"])
 
     db.add(

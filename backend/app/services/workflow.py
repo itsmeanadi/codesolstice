@@ -11,10 +11,13 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models import (
+    Decision,
+    ExecutionItem,
     Option,
     Project,
     ProjectEvent,
     ProjectStatus,
+    RunStatus,
     WorkflowRun,
     WorkflowStage,
 )
@@ -246,6 +249,67 @@ def summarize_context(
     return get_project_detail(db, user_id, project.id)
 
 
+def _summary_snapshot(
+    data: dict[str, Any], fallback_objective: str | None = None
+) -> dict[str, Any]:
+    return {
+        "objective": str(data.get("objective") or fallback_objective or "").strip(),
+        "current_knowledge": _clean_list(list(data.get("current_knowledge") or [])),
+        "constraints": _clean_list(list(data.get("constraints") or [])),
+        "prior_attempts": _clean_list(list(data.get("prior_attempts") or [])),
+        "success_criteria": _clean_list(list(data.get("success_criteria") or [])),
+        "unknowns": _clean_list(list(data.get("unknowns") or [])),
+        "summary_for_user_confirmation": str(
+            data.get("summary_for_user_confirmation") or ""
+        ).strip(),
+    }
+
+
+def _populated_downstream_stages(db: Session, project_id: UUID) -> list[str]:
+    stages: list[str] = []
+    if db.scalar(select(Option.id).where(Option.project_id == project_id).limit(1)) is not None:
+        stages.append("explore")
+    if (
+        db.scalar(
+            select(WorkflowRun.id)
+            .where(
+                WorkflowRun.project_id == project_id,
+                WorkflowRun.stage == WorkflowStage.CHALLENGE,
+                WorkflowRun.status == RunStatus.SUCCEEDED,
+            )
+            .limit(1)
+        )
+        is not None
+    ):
+        stages.append("challenge")
+    has_decide_run = (
+        db.scalar(
+            select(WorkflowRun.id)
+            .where(
+                WorkflowRun.project_id == project_id,
+                WorkflowRun.stage == WorkflowStage.DECIDE,
+                WorkflowRun.status == RunStatus.SUCCEEDED,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+    has_decision = (
+        db.scalar(select(Decision.id).where(Decision.project_id == project_id).limit(1))
+        is not None
+    )
+    if has_decide_run or has_decision:
+        stages.append("decide")
+    if (
+        db.scalar(
+            select(ExecutionItem.id).where(ExecutionItem.project_id == project_id).limit(1)
+        )
+        is not None
+    ):
+        stages.append("execute")
+    return stages
+
+
 def update_context(
     db: Session,
     user_id: UUID,
@@ -258,6 +322,7 @@ def update_context(
     is_demo_prev = bool(ctx.get("is_demo_output", False))
 
     was_confirmed = project.context_confirmed
+    prev_summary = _summary_snapshot(ctx, fallback_objective=project.objective)
     new_summary = {
         "objective": payload.objective.strip(),
         "current_knowledge": _clean_list(payload.current_knowledge),
@@ -267,12 +332,13 @@ def update_context(
         "unknowns": _clean_list(payload.unknowns),
         "summary_for_user_confirmation": payload.summary_for_user_confirmation.strip(),
     }
+    context_changed = new_summary != prev_summary
 
     ctx = {
         **new_summary,
         "clarification_history": history if isinstance(history, list) else [],
         "is_demo_output": is_demo_prev,
-        "user_edited": True,
+        "user_edited": bool(ctx.get("user_edited", False) or context_changed),
     }
     project.context_json = ctx
     project.objective = str(new_summary["objective"])
@@ -281,13 +347,15 @@ def update_context(
         project.context_confirmed = True
         _advance_status(project, ProjectStatus.EXPLORE)
 
-    # If context changes after downstream stages already have output, flag them as stale.
-    if was_confirmed and STAGE_RANK.get(project.status, 0) >= STAGE_RANK[ProjectStatus.EXPLORE]:
-        has_options = db.scalar(
-            select(Option.id).where(Option.project_id == project.id).limit(1)
-        )
-        if has_options is not None:
-            _mark_stale(project, DOWNSTREAM_AFTER_UNDERSTAND)
+    # Flag only populated downstream stages, and only when context content actually changed.
+    if (
+        was_confirmed
+        and context_changed
+        and STAGE_RANK.get(project.status, 0) >= STAGE_RANK[ProjectStatus.EXPLORE]
+    ):
+        populated = _populated_downstream_stages(db, project.id)
+        if populated:
+            _mark_stale(project, populated)
 
     event_type = (
         "understand.context_confirmed" if payload.confirm else "understand.context_edited"
@@ -296,7 +364,7 @@ def update_context(
         ProjectEvent(
             project_id=project.id,
             event_type=event_type,
-            payload_json={"confirmed": payload.confirm},
+            payload_json={"confirmed": payload.confirm, "changed": context_changed},
         )
     )
     db.commit()
