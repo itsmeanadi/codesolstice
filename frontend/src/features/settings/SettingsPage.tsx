@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ShieldCheck } from "lucide-react";
 
 import { useAuth } from "../../app/providers/AuthProvider";
 import { Badge } from "../../components/ui/Badge";
@@ -8,6 +9,14 @@ import { Card } from "../../components/ui/Card";
 import { Dialog } from "../../components/ui/Dialog";
 import { useToast } from "../../components/ui/Toast";
 import { ApiClientError } from "../../lib/api/client";
+
+const AUTH_TECH_STACK = [
+  { label: "Password hashing", value: "Argon2id (argon2-cffi) with timing equalization" },
+  { label: "Session cookie", value: "HMAC-SHA256 signed, HttpOnly, SameSite=Lax, Secure" },
+  { label: "CSRF protection", value: "Double-submit cookie verified via X-CSRF-Token" },
+  { label: "Authorization", value: "Strict per-user ownership queries on PostgreSQL 18" },
+  { label: "Rate limiting", value: "In-process sliding window on auth and AI routes" },
+] as const;
 
 export function SettingsPage() {
   const { user, aiProvider, logout, deleteAccount } = useAuth();
@@ -51,48 +60,68 @@ export function SettingsPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink-950">
-          Account &amp; settings
+        <h1 className="text-[32px] leading-tight tracking-tight text-ink-950 sm:text-[38px]">
+          Account &amp; auth
         </h1>
-        <p className="mt-1 text-sm text-ink-700">
-          Inspect your session details, AI mode, and stored data controls.
+        <p className="mt-1.5 text-sm text-ink-500">
+          Session status, AI provider mode, and authentication technology used in Brainstorm.
         </p>
       </div>
 
       <Card className="space-y-4">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-ink-950">{user?.display_name}</h2>
-            <p className="text-sm text-ink-700">{user?.email}</p>
+            <h2 className="text-lg text-ink-950">{user?.display_name}</h2>
+            <p className="font-mono text-xs text-ink-500">{user?.email}</p>
           </div>
-          {user?.is_demo && <Badge tone="warning">Demo account</Badge>}
+          <div className="flex gap-2">
+            {user?.is_demo && <Badge tone="warning">Demo session · auth skipped</Badge>}
+          </div>
         </div>
-        <div className="border-t border-border pt-4">
+        <div className="flex flex-wrap gap-3 border-t border-border pt-4">
           <Button variant="secondary" loading={loggingOut} onClick={() => void handleLogout()}>
-            Sign out
+            {user?.is_demo ? "Exit demo & test real sign-in" : "Sign out"}
           </Button>
         </div>
       </Card>
 
+      <Card className="space-y-4">
+        <div className="flex items-center gap-2 font-mono text-xs text-brand-700">
+          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+          Authentication stack
+        </div>
+        <p className="text-sm text-ink-700">
+          Sign-in is skippable in demo mode so judges can explore immediately. Underneath, the
+          backend enforces the full authentication stack below:
+        </p>
+        <dl className="divide-y divide-border border-t border-b border-border text-sm">
+          {AUTH_TECH_STACK.map((row) => (
+            <div key={row.label} className="grid gap-1 py-2.5 sm:grid-cols-[160px_1fr]">
+              <dt className="font-mono text-xs text-ink-500">{row.label}</dt>
+              <dd className="text-ink-950">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+
       <Card className="space-y-2">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-ink-950">AI provider mode</h2>
+          <h2 className="text-lg text-ink-950">AI provider mode</h2>
           <Badge tone={aiProvider === "openai" ? "brand" : "warning"}>
-            {aiProvider === "openai" ? "OpenAI (server-side)" : "Local demo mode"}
+            {aiProvider === "openai" ? "OpenAI (server-side)" : "Deterministic demo AI"}
           </Badge>
         </div>
         <p className="text-sm text-ink-700">
           {aiProvider === "openai"
-            ? "AI requests are executed on the backend using the configured OpenAI key. Keys are never exposed to the browser."
-            : "No OpenAI API key is configured. Brainstorm runs deterministic local sample outputs and labels them clearly as demo mode."}
+            ? "AI requests run on the FastAPI backend using the configured OpenAI key. Keys are never exposed to the browser."
+            : "No OpenAI key is configured on the server. Outputs are generated deterministically and clearly marked as Demo AI."}
         </p>
       </Card>
 
-      <Card className="space-y-3 border-danger/30">
-        <h2 className="text-base font-semibold text-danger">Delete account and data</h2>
+      <Card className="space-y-3 border-danger/35">
+        <h2 className="text-lg text-danger">Delete account and data</h2>
         <p className="text-sm text-ink-700">
-          Permanently remove your profile along with all projects, context summaries, options,
-          decisions, and execution items. This cannot be undone.
+          Permanently remove your profile along with all projects, options, decisions, and tasks.
         </p>
         <div>
           <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
@@ -117,7 +146,7 @@ export function SettingsPage() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1.5 w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 focus:border-brand-600 focus:outline-none"
+              className="mt-1.5 w-full rounded-[10px] border border-border bg-canvas px-3 py-2 text-sm text-ink-950 focus:border-brand-700 focus:outline-none"
             />
           </div>
         )}

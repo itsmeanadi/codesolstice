@@ -78,8 +78,8 @@ describe("Brainstorm auth and project workspace flow", () => {
 
     render(<App />);
 
-    const demoBtn = await screen.findByRole("button", { name: /Enter demo workspace/i });
-    await userEvent.click(demoBtn);
+    const demoButtons = await screen.findAllByRole("button", { name: /Open demo workspace/i });
+    await userEvent.click(demoButtons[0]);
 
     await waitFor(() => {
       expect(screen.getByText(/A rough idea is enough to begin/i)).toBeInTheDocument();
@@ -100,7 +100,7 @@ describe("Brainstorm auth and project workspace flow", () => {
     expect(screen.getByRole("button", { name: /1\s*Understand/i })).toBeInTheDocument();
   });
 
-  it("hides demo login when backend reports demo_mode is false", async () => {
+  it("hides demo bypass button and shows Argon2id auth modal when demo_mode is false", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
       const url = String(input);
       if (url === "/health") {
@@ -121,7 +121,44 @@ describe("Brainstorm auth and project workspace flow", () => {
 
     render(<App />);
 
-    await screen.findByRole("heading", { name: /Sign in/i });
-    expect(screen.queryByRole("button", { name: /Enter demo workspace/i })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /Open demo workspace/i })).not.toBeInTheDocument();
+    });
+    expect(screen.getAllByText(/Argon2id/i).length).toBeGreaterThan(0);
+  });
+
+  it("allows signed-in users to stay on the home page without redirecting", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url === "/health") {
+        return Promise.resolve(
+          jsonRes({
+            status: "ok",
+            service: "Brainstorm API",
+            environment: "development",
+            demo_mode: true,
+            ai_provider: "demo",
+          }),
+        );
+      }
+      if (url === "/api/v1/me") {
+        return Promise.resolve(
+          jsonRes({
+            id: "22222222-2222-2222-2222-222222222222",
+            email: "demo@brainstorm.local",
+            display_name: "Demo Thinker",
+            is_demo: true,
+            created_at: new Date().toISOString(),
+          }),
+        );
+      }
+      return Promise.resolve(jsonRes([]));
+    });
+
+    render(<App />);
+
+    await screen.findByText(/AI thinking workspace for builders/i);
+    expect(window.location.pathname).toBe("/");
+    expect(screen.getAllByRole("button", { name: /Open workspace/i }).length).toBeGreaterThan(0);
   });
 });

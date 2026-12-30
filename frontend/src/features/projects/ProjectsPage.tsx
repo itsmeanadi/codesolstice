@@ -114,10 +114,10 @@ export function ProjectsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink-950">
+          <h1 className="text-[32px] leading-tight tracking-tight text-ink-950 sm:text-[38px]">
             Projects
           </h1>
-          <p className="mt-1 text-sm text-ink-700">
+          <p className="mt-1.5 text-sm text-ink-500">
             Reopen an active thinking session or begin with a rough idea.
           </p>
         </div>
@@ -180,7 +180,7 @@ export function ProjectsPage() {
       {!loading && !error && projects.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
           {projects.map((project) => (
-            <Card key={project.id} className="flex flex-col justify-between gap-4 p-5">
+            <Card key={project.id} className="dt-card-lift flex flex-col justify-between gap-4 p-5">
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <button

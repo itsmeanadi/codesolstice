@@ -47,5 +47,8 @@ desktop.ini
 # Vercel local link
 .vercel/
 
+# Design skill local history
+.taste-skill/
+
 .vercel
 .env*

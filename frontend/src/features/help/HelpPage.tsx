@@ -27,12 +27,11 @@ export function HelpPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink-950">
+        <h1 className="text-[32px] leading-tight tracking-tight text-ink-950 sm:text-[38px]">
           How Brainstorm works
         </h1>
-        <p className="mt-1 text-sm text-ink-700">
-          A calm, five-stage workflow designed to strengthen independent thinking rather than replace
-          it.
+        <p className="mt-1.5 text-sm text-ink-500">
+          Five stages built to test your assumptions before committing to an execution plan.
         </p>
       </div>
 
@@ -40,7 +39,7 @@ export function HelpPage() {
         {PRINCIPLES.map((item, idx) => (
           <Card key={item.title} className="p-5">
             <div className="flex gap-3">
-              <span className="text-sm font-semibold text-brand-700">{idx + 1}</span>
+              <span className="font-mono text-sm text-brand-700">{idx + 1}</span>
               <div>
                 <h2 className="text-base font-semibold text-ink-950">{item.title}</h2>
                 <p className="mt-1 text-sm text-ink-700">{item.body}</p>

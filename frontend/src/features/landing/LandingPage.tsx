@@ -1,24 +1,141 @@
-import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight, Check, Lock, Menu, ShieldCheck, X } from "lucide-react";
 
 import { useAuth } from "../../app/providers/AuthProvider";
-import { Badge } from "../../components/ui/Badge";
+import { BrandMark } from "../../components/ui/BrandMark";
 import { Button } from "../../components/ui/Button";
-import { Card } from "../../components/ui/Card";
+import { Dialog } from "../../components/ui/Dialog";
 import { ApiClientError } from "../../lib/api/client";
 
-const STEPS = [
-  { num: "1", title: "Understand", body: "Clarify goals, constraints, and what is still unknown." },
-  { num: "2", title: "Explore", body: "Review 3–5 genuinely different directions before committing." },
-  { num: "3", title: "Challenge", body: "Inspect assumptions, evidence gaps, risks, and counterarguments." },
-  { num: "4", title: "Decide", body: "Compare alternatives against your criteria and confirm a choice." },
-  { num: "5", title: "Execute", body: "Turn your confirmed decision into milestones, tasks, and open questions." },
+const WORKFLOW_ROWS = [
+  {
+    num: "01",
+    title: "Understand context",
+    body: "Asks one focused question at a time with Skip and Not sure options before producing an editable summary.",
+  },
+  {
+    num: "02",
+    title: "Explore directions",
+    body: "Generates 3 to 4 distinct approaches with clear reasoning, benefits, trade-offs, and prerequisites.",
+  },
+  {
+    num: "03",
+    title: "Challenge assumptions",
+    body: "Surfaces risks, evidence gaps, counterarguments, and practical tests before you commit.",
+  },
+  {
+    num: "04",
+    title: "Compare trade-offs",
+    body: "Weighs up to 3 options against criteria you choose alongside qualitative best, base, and worst scenarios.",
+  },
+  {
+    num: "05",
+    title: "Plan execution",
+    body: "Turns your confirmed decision into milestones, tasks, dependencies, open questions, and Markdown export.",
+  },
 ] as const;
 
+const AUTH_STACK_ROWS = [
+  {
+    label: "Password hashing",
+    value: "Argon2id via argon2-cffi with timing equalization",
+  },
+  {
+    label: "Session cookies",
+    value: "HMAC-SHA256 signed, HttpOnly, SameSite=Lax, Secure",
+  },
+  {
+    label: "CSRF defense",
+    value: "Double-submit cookie verified via X-CSRF-Token header",
+  },
+  {
+    label: "API isolation",
+    value: "FastAPI, Pydantic v2, strict per-user ownership queries",
+  },
+  {
+    label: "Database",
+    value: "PostgreSQL 18 on Render, SQLAlchemy 2.x, Alembic",
+  },
+  {
+    label: "Edge routing",
+    value: "React 19, Vite, Vercel same-origin /api/* rewrites",
+  },
+  {
+    label: "AI orchestration",
+    value: "OpenAI JSON schema mode with deterministic demo mode",
+  },
+] as const;
+
+const HIGHLIGHT_WORDS = [
+  { text: "Instant", accent: false },
+  { text: "answers", accent: false },
+  { text: "skip", accent: false },
+  { text: "the", accent: false },
+  { text: "thinking.", accent: false },
+  { text: "Brainstorm", accent: true },
+  { text: "asks", accent: false },
+  { text: "what", accent: false },
+  { text: "is", accent: false },
+  { text: "missing,", accent: false },
+  { text: "tests", accent: false },
+  { text: "assumptions,", accent: false },
+  { text: "compares", accent: false },
+  { text: "trade-offs,", accent: false },
+  { text: "and", accent: false },
+  { text: "keeps", accent: false },
+  { text: "every", accent: false },
+  { text: "decision", accent: true },
+  { text: "yours.", accent: false },
+] as const;
+
+function useScrollProgress(ref: React.RefObject<HTMLElement | null>) {
+  const [progress, setProgress] = useState(1);
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) {
+      setProgress(1);
+      return;
+    }
+
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const el = ref.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight || 900;
+      const start = vh * 0.85;
+      const end = vh * 0.25;
+      const raw = (start - rect.top) / (start - end);
+      setProgress(Math.max(0, Math.min(1, raw)));
+    };
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [ref]);
+
+  return progress;
+}
+
 export function LandingPage() {
-  const { user, loading, demoMode, login, register, loginDemo } = useAuth();
+  const { user, demoMode, login, register, loginDemo } = useAuth();
   const navigate = useNavigate();
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,9 +143,36 @@ export function LandingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [demoError, setDemoError] = useState<string | null>(null);
 
-  if (!loading && user) {
-    return <Navigate to="/projects" replace />;
+  const statementRef = useRef<HTMLElement>(null);
+  const securityRef = useRef<HTMLElement>(null);
+  const statementProgress = useScrollProgress(statementRef);
+  const securityProgress = useScrollProgress(securityRef);
+
+  // NOTE: No auto-redirect to /projects so signed-in users can always view Home (/).
+
+  async function handlePrimaryWorkspace() {
+    if (user) {
+      navigate("/projects");
+      return;
+    }
+    setDemoError(null);
+    setError(null);
+    setDemoLoading(true);
+    try {
+      await loginDemo();
+      navigate("/projects");
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : "Demo workspace is unavailable right now. Retry in a moment.";
+      setDemoError(msg);
+      setError(msg);
+    } finally {
+      setDemoLoading(false);
+    }
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -59,7 +203,8 @@ export function LandingPage() {
           display_name: displayName.trim(),
         });
       }
-      navigate("/projects", { replace: true });
+      setAuthOpen(false);
+      navigate("/projects");
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -71,202 +216,636 @@ export function LandingPage() {
     }
   }
 
-  async function handleDemo() {
-    setError(null);
-    setDemoLoading(true);
-    try {
-      await loginDemo();
-      navigate("/projects", { replace: true });
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError ? err.message : "Demo login is unavailable right now.",
-      );
-    } finally {
-      setDemoLoading(false);
-    }
-  }
+  const primaryLabel = user ? "Open workspace" : "Open demo workspace";
+
+  const renderPrimaryButton = (size: "md" | "lg" = "lg", withArrow = true, inverse = false) =>
+    user || demoMode ? (
+      <Button
+        variant={inverse ? "inverse" : "primary"}
+        size={size}
+        loading={demoLoading}
+        onClick={() => void handlePrimaryWorkspace()}
+        className="w-full sm:w-auto whitespace-nowrap"
+      >
+        {primaryLabel}
+        {withArrow && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
+      </Button>
+    ) : (
+      <Button
+        variant={inverse ? "inverse" : "primary"}
+        size={size}
+        onClick={() => setAuthOpen(true)}
+        className="w-full sm:w-auto whitespace-nowrap"
+      >
+        Sign in with email
+        {withArrow && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
+      </Button>
+    );
 
   return (
     <div className="min-h-screen bg-canvas text-ink-950">
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-[1100px] items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
+      <a className="skip-link" href="#top">
+        Skip to content
+      </a>
+
+      {/* Fixed opaque porcelain top navigation */}
+      <header className="fixed inset-x-0 top-0 z-30 h-[72px] border-b border-border bg-canvas">
+        <div className="dt-wrap flex h-full items-center justify-between gap-4">
+          <a href="#top" className="flex items-center gap-2.5 text-ink-950">
+            <BrandMark className="h-6 w-6 shrink-0" />
             <span
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-brand-700 text-sm font-semibold text-surface"
-              aria-hidden="true"
+              className="text-[20px] tracking-tight"
+              style={{ fontFamily: "var(--font-display)" }}
             >
-              B
+              Brainstorm
             </span>
-            <span className="text-base font-semibold tracking-tight text-ink-950">Brainstorm</span>
-          </div>
-          <span className="hidden text-xs text-ink-500 sm:inline">
-            You stay in control of every decision.
-          </span>
-        </div>
-      </header>
+          </a>
 
-      <main className="mx-auto grid max-w-[1100px] grid-cols-1 gap-10 overflow-x-hidden px-4 py-10 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-12 lg:py-16">
-        <section className="min-w-0">
-          <p className="text-sm font-medium text-brand-700">Think, Don&apos;t Just Ask</p>
-          <h1
-            className="mt-3 text-3xl leading-[1.12] tracking-tight text-ink-950 sm:text-5xl"
-            style={{ fontFamily: "var(--font-editorial)" }}
-          >
-            Not another AI that solves the problem for you.
-          </h1>
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-700 sm:mt-5">
-            Brainstorm is a structured thinking workspace. It asks focused questions before
-            suggesting directions, tests assumptions alongside trade-offs, and turns the path you
-            choose into an actionable plan.
-          </p>
+          <nav aria-label="Page sections" className="hidden items-center gap-8 md:flex">
+            <a href="#workflow" className="dt-nav-link text-[15px] font-medium text-ink-700 hover:text-ink-950">
+              Workflow
+            </a>
+            <a href="#security" className="dt-nav-link text-[15px] font-medium text-ink-700 hover:text-ink-950">
+              Security
+            </a>
+            <a href="#stack" className="dt-nav-link text-[15px] font-medium text-ink-700 hover:text-ink-950">
+              Stack
+            </a>
+          </nav>
 
-          <ol className="mt-8 divide-y divide-border border-t border-b border-border sm:mt-10">
-            {STEPS.map((step) => (
-              <li key={step.num} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-3 py-3.5">
-                <span className="text-sm font-semibold text-brand-700">{step.num}</span>
-                <div className="min-w-0">
-                  <span className="block text-sm font-semibold text-ink-950 sm:inline">
-                    {step.title}
-                  </span>
-                  <span className="block text-sm text-ink-700 sm:ml-2 sm:inline">{step.body}</span>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section aria-labelledby="auth-heading" className="min-w-0">
-          <Card className="p-7">
-            <div className="flex items-center justify-between gap-2">
-              <h2 id="auth-heading" className="text-xl font-semibold text-ink-950">
-                {mode === "login" ? "Sign in" : "Create account"}
-              </h2>
-              {demoMode && <Badge tone="warning">Local demo ready</Badge>}
-            </div>
-            <p className="mt-1 text-sm text-ink-700">
-              {mode === "login"
-                ? "Continue your saved thinking sessions."
-                : "A rough idea is enough to begin."}
-            </p>
-
-            <div className="mt-5 flex rounded-[10px] border border-border bg-canvas p-1" role="tablist">
+          <div className="hidden items-center gap-4 sm:flex">
+            {user ? (
               <button
                 type="button"
-                role="tab"
-                aria-selected={mode === "login"}
+                onClick={() => navigate("/settings")}
+                className="dt-nav-link cursor-pointer text-[14px] font-medium text-ink-500 hover:text-ink-950"
+              >
+                {user.is_demo ? "Demo session" : user.display_name}
+              </button>
+            ) : (
+              <button
+                type="button"
                 onClick={() => {
                   setMode("login");
                   setError(null);
+                  setAuthOpen(true);
                 }}
-                className={`flex-1 cursor-pointer rounded-[8px] px-3 py-1.5 text-sm font-medium transition-colors ${
-                  mode === "login"
-                    ? "bg-surface text-ink-950 shadow-sm"
-                    : "text-ink-700 hover:text-ink-950"
-                }`}
+                className="dt-nav-link cursor-pointer text-[15px] font-medium text-ink-700 hover:text-ink-950"
               >
                 Sign in
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "register"}
+            )}
+            {renderPrimaryButton("md", false)}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] border border-border text-ink-950 sm:hidden"
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile full-screen nav sheet */}
+      {menuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+          className="fixed inset-0 z-50 flex flex-col bg-canvas p-6 sm:hidden"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <BrandMark className="h-6 w-6" />
+              <span className="text-[20px]" style={{ fontFamily: "var(--font-display)" }}>
+                Brainstorm
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMenuOpen(false)}
+              aria-label="Close menu"
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] border border-border"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+          <nav className="mt-10 flex flex-col divide-y divide-border text-lg">
+            <a href="#workflow" onClick={() => setMenuOpen(false)} className="py-4 text-ink-950">
+              Workflow
+            </a>
+            <a href="#security" onClick={() => setMenuOpen(false)} className="py-4 text-ink-950">
+              Security
+            </a>
+            <a href="#stack" onClick={() => setMenuOpen(false)} className="py-4 text-ink-950">
+              Stack
+            </a>
+          </nav>
+          <div className="mt-auto space-y-3">
+            {renderPrimaryButton("lg", true)}
+            {!user && (
+              <Button
+                variant="secondary"
+                size="lg"
                 onClick={() => {
-                  setMode("register");
-                  setError(null);
+                  setMenuOpen(false);
+                  setAuthOpen(true);
                 }}
-                className={`flex-1 cursor-pointer rounded-[8px] px-3 py-1.5 text-sm font-medium transition-colors ${
-                  mode === "register"
-                    ? "bg-surface text-ink-950 shadow-sm"
-                    : "text-ink-700 hover:text-ink-950"
-                }`}
+                className="w-full"
               >
-                Create account
-              </button>
+                Sign in with email
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <main id="top">
+        {/* Screen 1: Centred Editorial Hero over Paper App Frame (no eyebrow, no neon) */}
+        <section className="flex flex-col pt-[108px] pb-6 lg:min-h-[min(100svh,900px)] lg:pt-[124px] lg:pb-0">
+          <div className="dt-wrap flex flex-col items-center">
+            <div className="flex max-w-[920px] flex-col items-center text-center">
+              <h1
+                className="dt-enter max-w-[19ch] text-[40px] leading-[1.03] tracking-[-0.035em] text-ink-950 sm:text-[58px] lg:text-[68px]"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                AI thinking workspace for builders
+              </h1>
+
+              <p className="dt-enter-d1 mt-5 max-w-[56ch] text-[16px] leading-[1.6] text-ink-500 sm:text-[18px]">
+                Brainstorm asks focused questions, tests assumptions, compares trade-offs, and
+                turns your confirmed decision into a five-stage execution plan on PostgreSQL 18.
+              </p>
+
+              <div className="dt-enter-d2 mt-7 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">
+                {renderPrimaryButton("lg", true)}
+                {user ? (
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    onClick={() => navigate("/settings")}
+                    className="w-full sm:w-auto"
+                  >
+                    Account &amp; auth
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    onClick={() => {
+                      setMode("login");
+                      setError(null);
+                      setAuthOpen(true);
+                    }}
+                    className="w-full sm:w-auto"
+                  >
+                    Sign in with email
+                  </Button>
+                )}
+              </div>
+
+              {demoMode && !user && (
+                <p className="dt-enter-d2 mt-4 text-xs text-ink-500">
+                  Sign-in is skippable in this demo. Real auth runs on Argon2id, HttpOnly cookies,
+                  and double-submit CSRF.
+                </p>
+              )}
+
+              {demoError && (
+                <p role="alert" className="mt-3 text-sm text-danger">
+                  {demoError}
+                </p>
+              )}
             </div>
 
-            <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4" noValidate>
-              {mode === "register" && (
-                <div>
-                  <label htmlFor="display-name" className="block text-sm font-medium text-ink-950">
-                    Name
-                  </label>
-                  <input
-                    id="display-name"
-                    type="text"
-                    required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Anadi Sharma"
-                    className="mt-1.5 w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 placeholder:text-ink-500 focus:border-brand-600 focus:outline-none"
-                  />
+            {/* Warm stone stage framing a crisp white miniature workspace */}
+            <div
+              role="img"
+              aria-label="Preview of the Brainstorm five-stage workspace showing Campus Textbook Exchange"
+              className="dt-enter-media dt-paper-stage mt-9 h-[350px] w-full overflow-hidden rounded-t-[18px] border-x border-t border-[#e2d9d6] px-4 pt-6 sm:mt-10 sm:h-[340px] sm:px-8 sm:pt-8 lg:h-[372px]"
+            >
+              <div
+                className="mx-auto grid max-w-[920px] overflow-hidden rounded-t-[12px] border-x border-t border-border bg-surface text-left sm:grid-cols-[206px_1fr]"
+                style={{ boxShadow: "0 12px 36px rgba(23, 20, 23, 0.08)" }}
+              >
+                <div className="hidden border-r border-border bg-[#fbf9f8] p-4 sm:block">
+                  <div className="flex items-center gap-2 text-xs font-medium text-ink-950">
+                    <BrandMark className="h-4 w-4" />
+                    <span>Brainstorm</span>
+                  </div>
+                  <ul className="mt-5 space-y-1 text-xs">
+                    {[
+                      { k: "1  Understand", done: true },
+                      { k: "2  Explore", done: true },
+                      { k: "3  Challenge", done: true },
+                      { k: "4  Decide", active: true },
+                      { k: "5  Execute", done: false },
+                    ].map((s) => (
+                      <li
+                        key={s.k}
+                        className={`flex items-center justify-between rounded-[7px] px-2.5 py-1.5 tabular-nums ${
+                          s.active
+                            ? "bg-[#f6e8eb] font-medium text-brand-700"
+                            : "text-ink-500"
+                        }`}
+                      >
+                        <span>{s.k}</span>
+                        {s.done && <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              )}
 
-              <div>
-                <label htmlFor="email" className="block text-sm font-medium text-ink-950">
-                  Email
-                </label>
-                <input
-                  id="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="mt-1.5 w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 placeholder:text-ink-500 focus:border-brand-600 focus:outline-none"
-                />
+                <div className="p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                    <div>
+                      <p className="text-xs font-medium text-brand-700">
+                        Campus Textbook Exchange
+                      </p>
+                      <p className="mt-0.5 text-sm font-medium text-ink-950">
+                        Compare approaches against your constraints
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-[#eaf4ef] px-2.5 py-0.5 text-[11px] font-medium text-success">
+                      Confirmed
+                    </span>
+                  </div>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-[10px] border border-[#dfc0c7] bg-[#fbf6f7] p-3.5">
+                      <p className="text-xs font-medium text-brand-700">Concierge Swap Week</p>
+                      <p className="mt-1 text-xs leading-relaxed text-ink-700">
+                        Launches in 48 hours at zero cost. Reveals real supply before coding.
+                      </p>
+                    </div>
+                    <div className="rounded-[10px] border border-border bg-canvas p-3.5">
+                      <p className="text-xs font-medium text-ink-950">Listing Web App</p>
+                      <p className="mt-1 text-xs leading-relaxed text-ink-500">
+                        Reusable across semesters, higher risk of empty catalog in 2 weeks.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 rounded-[10px] bg-rose-50 px-4 py-3">
+                    <p className="text-[11px] font-medium text-ink-500">First next action</p>
+                    <p className="mt-0.5 text-xs text-ink-950">
+                      Share the 4-field listing form in 2 senior branch groups to gather the first
+                      10 books before inviting freshmen.
+                    </p>
+                  </div>
+                </div>
               </div>
+            </div>
+          </div>
+        </section>
 
-              <div>
-                <label htmlFor="password" className="block text-sm font-medium text-ink-950">
-                  Password
-                </label>
-                <input
-                  id="password"
-                  type="password"
-                  required
-                  autoComplete={mode === "login" ? "current-password" : "new-password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === "register" ? "At least 8 characters" : "Your password"}
-                  className="mt-1.5 w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 placeholder:text-ink-500 focus:border-brand-600 focus:outline-none"
-                />
-              </div>
+        {/* Screen 2: word-highlight scroll moment on warm porcelain */}
+        <section
+          ref={statementRef}
+          aria-label="Core thesis"
+          className="flex min-h-[min(78svh,700px)] items-center bg-canvas py-24"
+        >
+          <div className="dt-wrap">
+            <p
+              className="max-w-[20ch] text-[34px] leading-[1.12] tracking-[-0.03em] sm:text-[50px] lg:text-[60px]"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              {HIGHLIGHT_WORDS.map((word, idx) => {
+                const threshold = idx / HIGHLIGHT_WORDS.length;
+                const lit = statementProgress >= threshold;
+                const color = lit
+                  ? word.accent
+                    ? "#7f1830"
+                    : "#171417"
+                  : "#b8afb3";
+                return (
+                  <span key={idx} className="transition-colors duration-200" style={{ color }}>
+                    {word.text}{" "}
+                  </span>
+                );
+              })}
+            </p>
+          </div>
+        </section>
 
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-[10px] border border-danger/30 bg-rose-50 px-3 py-2 text-sm text-danger"
+        {/* Screen 3: Clean ruled workflow list on crisp white paper (zero nested box clutter) */}
+        <section id="workflow" className="border-t border-border bg-surface py-24 lg:py-28">
+          <div className="dt-wrap">
+            <div className="max-w-2xl">
+              <h2 className="text-[32px] leading-[1.08] text-ink-950 sm:text-[46px]">
+                Five stages from rough idea to plan.{" "}
+                <span className="text-ink-500">You confirm each turn.</span>
+              </h2>
+            </div>
+
+            <div
+              className="relative mt-10 hidden h-[2px] w-full overflow-hidden rounded bg-[#eee6e8] md:block"
+              aria-hidden="true"
+            >
+              <div className="dt-pulse-dot h-full w-1/4 bg-brand-700" />
+            </div>
+
+            <ol className="mt-8 divide-y divide-border border-t border-b border-border">
+              {WORKFLOW_ROWS.map((stage) => (
+                <li
+                  key={stage.num}
+                  className="grid gap-2 py-6 sm:grid-cols-[56px_260px_1fr] sm:items-baseline sm:gap-6"
                 >
-                  {error}
-                </div>
-              )}
+                  <span className="tabular-nums text-sm font-medium text-brand-700">
+                    {stage.num}
+                  </span>
+                  <h3 className="text-[22px] leading-snug text-ink-950">{stage.title}</h3>
+                  <p className="max-w-[60ch] text-base leading-relaxed text-ink-700">
+                    {stage.body}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
 
-              <Button type="submit" size="lg" loading={submitting} className="w-full">
-                {mode === "login" ? "Start thinking" : "Create account"}
-              </Button>
-            </form>
+        {/* Screen 4: Deliberate dark ink editorial band — Auth & Tech Stack Transparency */}
+        <section
+          id="security"
+          ref={securityRef}
+          className="relative overflow-hidden bg-[#171417] py-24 text-[#faf8f7] lg:py-28"
+        >
+          {/* Sweeping rose-blush line-carries-colour moment */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-left bg-[#e6a3b0] transition-transform duration-150"
+            style={{ transform: `scaleX(${Math.max(0.06, securityProgress)})` }}
+          />
 
-            {demoMode && (
-              <div className="mt-5 border-t border-border pt-5">
-                <p className="text-xs text-ink-500">
-                  Local development demo mode is enabled. Demo sessions use a clearly labelled
-                  local account and deterministic sample AI responses when no OpenAI key is set.
+          <div className="dt-wrap">
+            <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
+              <div>
+                <h2 className="text-[32px] leading-[1.08] text-[#faf8f7] sm:text-[44px]">
+                  Auth is skippable here. The stack underneath is real.
+                </h2>
+                <p className="mt-4 max-w-[46ch] text-base leading-[1.65] text-[#cfc6ca]">
+                  For judging speed, clicking Open demo workspace skips the login form via a
+                  dedicated demo session route. Full email/password registration, session cookies,
+                  CSRF verification, and per-user database isolation stay active on the backend.
                 </p>
-                <Button
-                  variant="secondary"
-                  loading={demoLoading}
-                  onClick={() => void handleDemo()}
-                  className="mt-3 w-full"
-                >
-                  Enter demo workspace
-                </Button>
+                <div className="mt-7 flex flex-wrap gap-3">
+                  {renderPrimaryButton("lg", true, true)}
+                  {!user && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("register");
+                        setError(null);
+                        setAuthOpen(true);
+                      }}
+                      className="dt-btn inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[#4a4246] bg-transparent px-6 py-2.5 text-base font-medium text-[#faf8f7] hover:border-[#766a70] hover:bg-[#231f22]"
+                    >
+                      <Lock className="h-4 w-4" aria-hidden="true" />
+                      Test real sign-up
+                    </button>
+                  )}
+                </div>
               </div>
-            )}
-          </Card>
+
+              <dl id="stack" className="divide-y divide-[#2f292c] border-t border-b border-[#2f292c]">
+                {AUTH_STACK_ROWS.map((row) => (
+                  <div
+                    key={row.label}
+                    className="grid gap-1 py-4 sm:grid-cols-[170px_1fr] sm:items-baseline sm:gap-4"
+                  >
+                    <dt className="text-xs font-medium text-[#b8afb4]">{row.label}</dt>
+                    <dd className="font-mono text-[13px] text-[#faf8f7]">{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
         </section>
       </main>
+
+      {/* Screen 5: Close + Footer on warm porcelain */}
+      <footer className="border-t border-border bg-canvas py-20 lg:py-24">
+        <div className="dt-wrap flex flex-col gap-16">
+          <div className="flex flex-col justify-between gap-6 border-b border-border pb-14 lg:flex-row lg:items-end">
+            <div>
+              <h2 className="text-[36px] leading-[1.06] text-ink-950 sm:text-[52px]">
+                Bring one rough idea.
+              </h2>
+              <p className="mt-3 max-w-lg text-base text-ink-500">
+                Inspect the pre-loaded Campus Textbook Exchange project or start a new session in
+                one click.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">{renderPrimaryButton("lg", true)}</div>
+          </div>
+
+          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="sm:col-span-2">
+              <div className="flex items-center gap-2.5">
+                <BrandMark className="h-5 w-5" />
+                <span
+                  className="text-[19px] text-ink-950"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  Brainstorm
+                </span>
+              </div>
+              <p className="mt-3 max-w-sm text-sm text-ink-500">
+                CodeSolstice submission by Team Merge-Conflicts, Institute of Engineering &amp;
+                Technology, DAVV.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-medium text-ink-500">Navigate</h3>
+              <ul className="mt-3 space-y-2 text-sm text-ink-700">
+                <li>
+                  <a href="#workflow" className="dt-nav-link hover:text-ink-950">
+                    Workflow
+                  </a>
+                </li>
+                <li>
+                  <a href="#security" className="dt-nav-link hover:text-ink-950">
+                    Auth architecture
+                  </a>
+                </li>
+                <li>
+                  <a href="#stack" className="dt-nav-link hover:text-ink-950">
+                    Tech stack
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-medium text-ink-500">Project</h3>
+              <ul className="mt-3 space-y-2 text-sm text-ink-700">
+                <li>
+                  <a
+                    href="https://github.com/itsmeanadi/codesolstice"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="dt-nav-link hover:text-ink-950"
+                  >
+                    GitHub repository
+                  </a>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (user) {
+                        navigate("/projects");
+                      } else {
+                        setMode("login");
+                        setAuthOpen(true);
+                      }
+                    }}
+                    className="dt-nav-link cursor-pointer hover:text-ink-950"
+                  >
+                    {user ? "Projects dashboard" : "Email sign-in"}
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6 text-xs text-ink-500">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-brand-700" aria-hidden="true" />
+              Argon2id · HttpOnly cookies · CSRF · PostgreSQL 18
+            </span>
+            <span>Brainstorm · 2026</span>
+          </div>
+        </div>
+      </footer>
+
+      {/* Real Auth Dialog */}
+      <Dialog
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        title={mode === "login" ? "Sign in with email" : "Create account"}
+        description="Real authentication backed by Argon2id hashing, signed HttpOnly cookies, and double-submit CSRF tokens on PostgreSQL 18."
+      >
+        <div
+          className="mb-5 flex rounded-[10px] border border-border bg-canvas p-1"
+          role="tablist"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "login"}
+            onClick={() => {
+              setMode("login");
+              setError(null);
+            }}
+            className={`flex-1 cursor-pointer rounded-[8px] px-3 py-1.5 text-sm font-medium transition-colors ${
+              mode === "login"
+                ? "bg-surface text-ink-950 shadow-sm"
+                : "text-ink-500 hover:text-ink-950"
+            }`}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "register"}
+            onClick={() => {
+              setMode("register");
+              setError(null);
+            }}
+            className={`flex-1 cursor-pointer rounded-[8px] px-3 py-1.5 text-sm font-medium transition-colors ${
+              mode === "register"
+                ? "bg-surface text-ink-950 shadow-sm"
+                : "text-ink-500 hover:text-ink-950"
+            }`}
+          >
+            Create account
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
+          {mode === "register" && (
+            <div>
+              <label htmlFor="display-name" className="block text-sm font-medium text-ink-950">
+                Name
+              </label>
+              <input
+                id="display-name"
+                type="text"
+                required
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Anadi Sharma"
+                className="mt-1.5 w-full rounded-[8px] border border-[#cfc4c7] bg-surface px-3.5 py-2.5 text-base text-ink-950 placeholder:text-ink-500 focus:border-brand-700 focus:outline-none"
+              />
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="email" className="block text-sm font-medium text-ink-950">
+              Email
+            </label>
+            <input
+              id="email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="mt-1.5 w-full rounded-[8px] border border-[#cfc4c7] bg-surface px-3.5 py-2.5 text-base text-ink-950 placeholder:text-ink-500 focus:border-brand-700 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="password" className="block text-sm font-medium text-ink-950">
+              Password
+            </label>
+            <input
+              id="password"
+              type="password"
+              required
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={mode === "register" ? "At least 8 characters" : "Your password"}
+              className="mt-1.5 w-full rounded-[8px] border border-[#cfc4c7] bg-surface px-3.5 py-2.5 text-base text-ink-950 placeholder:text-ink-500 focus:border-brand-700 focus:outline-none"
+            />
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-[8px] border border-[#ecc2cb] bg-[#fbecef] px-3.5 py-2 text-sm text-danger"
+            >
+              {error}
+            </div>
+          )}
+
+          <Button type="submit" size="lg" loading={submitting} className="w-full">
+            {mode === "login" ? "Sign in" : "Create account"}
+          </Button>
+        </form>
+
+        {demoMode && (
+          <div className="mt-5 border-t border-border pt-4">
+            <Button
+              variant="secondary"
+              loading={demoLoading}
+              onClick={() => void handlePrimaryWorkspace()}
+              className="w-full"
+            >
+              Skip sign-in and open demo workspace
+            </Button>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

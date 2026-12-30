@@ -1,16 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { FolderKanban, HelpCircle, Menu, Plus, Settings, X } from "lucide-react";
+import { FolderKanban, HelpCircle, Home, Menu, Plus, Settings, ShieldCheck, X } from "lucide-react";
 
 import { useAuth } from "../../app/providers/AuthProvider";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/Badge";
+import { BrandMark } from "../ui/BrandMark";
 
 const NAV_ITEMS = [
+  { to: "/", label: "Home", icon: Home },
   { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/projects?new=1", label: "New session", icon: Plus },
   { to: "/help", label: "How it works", icon: HelpCircle },
-  { to: "/settings", label: "Account & settings", icon: Settings },
+  { to: "/settings", label: "Account & auth", icon: Settings },
 ] as const;
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
@@ -19,23 +21,23 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-surface">
       <div className="flex items-center gap-2.5 px-5 py-5">
         <button
           type="button"
           onClick={() => {
-            navigate("/projects");
+            navigate("/");
             onNavigate?.();
           }}
           className="flex cursor-pointer items-center gap-2.5 text-left"
         >
+          <BrandMark className="h-5 w-5 shrink-0" />
           <span
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-brand-700 text-sm font-semibold text-surface"
-            aria-hidden="true"
+            className="text-[19px] tracking-tight text-ink-950"
+            style={{ fontFamily: "var(--font-display)" }}
           >
-            B
+            Brainstorm
           </span>
-          <span className="text-base font-semibold tracking-tight text-ink-950">Brainstorm</span>
         </button>
       </div>
 
@@ -51,9 +53,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               to={to}
               onClick={onNavigate}
               className={cn(
-                "flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-sm font-medium transition-colors",
+                "flex items-center gap-2.5 rounded-[8px] px-3 py-2 text-[14px] font-medium transition-colors",
                 active
-                  ? "bg-brand-100 text-brand-900"
+                  ? "bg-[#f6e8eb] text-brand-700"
                   : "text-ink-700 hover:bg-rose-50 hover:text-ink-950",
               )}
             >
@@ -64,21 +66,29 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </nav>
 
-      <div className="border-t border-border px-4 py-4">
-        <div className="mb-3">
+      <div className="space-y-3 border-t border-border px-4 py-4">
+        <div className="flex flex-wrap gap-1.5">
           <Badge tone={aiProvider === "openai" ? "brand" : "warning"}>
-            {aiProvider === "openai" ? "Live AI mode" : "Local demo AI"}
+            {aiProvider === "openai" ? "OpenAI live" : "Demo AI"}
           </Badge>
+          {user?.is_demo && <Badge tone="neutral">Auth skipped</Badge>}
         </div>
+
         {user && (
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-ink-950">{user.display_name}</p>
             <p className="truncate text-xs text-ink-500">
-              {user.is_demo ? "Demo account" : user.email}
+              {user.is_demo ? "demo@brainstorm.local" : user.email}
             </p>
           </div>
         )}
-        <p className="mt-3 text-xs text-ink-500">You stay in control of every decision.</p>
+
+        <div className="rounded-[8px] bg-rose-50 px-3 py-2">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-700">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand-700" aria-hidden="true" />
+            Argon2id · HttpOnly · CSRF
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -103,27 +113,24 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-canvas text-ink-950 lg:flex">
       {/* Desktop sidebar */}
-      <aside className="hidden w-[252px] shrink-0 border-r border-border bg-surface lg:sticky lg:top-0 lg:block lg:h-screen">
+      <aside className="hidden w-[256px] shrink-0 border-r border-border bg-surface lg:sticky lg:top-0 lg:block lg:h-screen">
         <SidebarContent />
       </aside>
 
       {/* Mobile header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-canvas px-4 py-3 lg:hidden">
         <div className="flex items-center gap-2">
-          <span
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] bg-brand-700 text-xs font-semibold text-surface"
-            aria-hidden="true"
-          >
-            B
+          <BrandMark className="h-5 w-5" />
+          <span className="text-[17px] text-ink-950" style={{ fontFamily: "var(--font-display)" }}>
+            Brainstorm
           </span>
-          <span className="text-sm font-semibold text-ink-950">Brainstorm</span>
         </div>
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
           aria-label="Open navigation menu"
           aria-expanded={drawerOpen}
-          className="cursor-pointer rounded-[8px] border border-border p-1.5 text-ink-700 hover:bg-rose-50"
+          className="cursor-pointer rounded-[8px] border border-border p-2 text-ink-950 hover:bg-surface"
         >
           <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -133,7 +140,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {drawerOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div
-            className="fixed inset-0 bg-ink-950/35"
+            className="fixed inset-0 bg-[#171417]/40"
             onClick={() => setDrawerOpen(false)}
             aria-hidden="true"
           />
@@ -141,13 +148,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
-            className="relative flex h-full w-[264px] max-w-[85vw] flex-col bg-surface shadow-xl"
+            className="relative flex h-full w-[268px] max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl"
           >
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
               aria-label="Close navigation menu"
-              className="absolute top-4 right-3 cursor-pointer rounded-[8px] p-1 text-ink-500 hover:bg-rose-50 hover:text-ink-950"
+              className="absolute top-4 right-3 cursor-pointer rounded-[8px] p-1.5 text-ink-500 hover:bg-rose-50 hover:text-ink-950"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -157,8 +164,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
 
       {/* Main content */}
-      <main className="min-w-0 flex-1">
-        <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8 sm:py-8">{children}</div>
+      <main className="min-w-0 flex-1 bg-canvas">
+        <div className="mx-auto max-w-[1160px] px-4 py-6 sm:px-8 sm:py-9">{children}</div>
       </main>
     </div>
   );

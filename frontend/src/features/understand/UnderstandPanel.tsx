@@ -228,7 +228,7 @@ export function UnderstandPanel({
               value={answerDraft}
               onChange={(e) => setAnswerDraft(e.target.value)}
               placeholder="Write what you know so far..."
-              className="mt-4 w-full resize-y rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-ink-950 placeholder:text-ink-500 focus:border-brand-600 focus:outline-none"
+              className="mt-4 w-full resize-y rounded-[10px] border border-border bg-canvas px-3 py-2 text-sm text-ink-950 placeholder:text-ink-500 focus:border-brand-700 focus:outline-none"
             />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">

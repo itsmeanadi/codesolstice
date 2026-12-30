@@ -54,12 +54,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={item.id}
             role={item.tone === "error" ? "alert" : "status"}
             className={cn(
-              "pointer-events-auto flex items-start gap-2.5 rounded-[12px] border bg-surface px-4 py-3 text-sm text-ink-950",
-              item.tone === "success" && "border-success/40",
-              item.tone === "error" && "border-danger/40",
-              item.tone === "info" && "border-border",
+              "pointer-events-auto flex items-start gap-2.5 rounded-[12px] bg-surface px-4 py-3 text-sm text-ink-950",
+              item.tone === "success" && "ring-1 ring-[#b8dcc9]",
+              item.tone === "error" && "ring-1 ring-[#e9bac5]",
+              item.tone === "info" && "ring-1 ring-border",
             )}
-            style={{ boxShadow: "0 8px 24px rgba(23, 20, 23, 0.1)" }}
+            style={{ boxShadow: "0 10px 28px rgba(23, 20, 23, 0.14)" }}
           >
             {item.tone === "success" && (
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />

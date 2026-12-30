@@ -163,18 +163,20 @@ export function ThinkingMapPanel({ projectId, onClose }: ThinkingMapPanelProps) 
             <div
               className={`flex-1 rounded-[12px] border p-3.5 ${
                 node.done
-                  ? "border-brand-600/45 bg-rose-50/60"
+                  ? "border-[#dfc0c7] bg-[#fbf6f7]"
                   : "border-dashed border-border bg-canvas"
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] font-semibold text-brand-700">{node.label}</span>
+                <span className="font-mono text-[11px] font-medium text-brand-700">
+                  {node.label}
+                </span>
                 {node.done && (
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
                 )}
               </div>
-              <p className="mt-1 text-sm font-semibold text-ink-950">{node.title}</p>
-              <p className="mt-1 line-clamp-3 text-xs text-ink-700">{node.detail}</p>
+              <p className="mt-1.5 text-sm font-medium text-ink-950">{node.title}</p>
+              <p className="mt-1 line-clamp-3 text-xs text-ink-500">{node.detail}</p>
             </div>
             {idx < nodes.length - 1 && (
               <ArrowRight
@@ -194,7 +196,7 @@ export function ThinkingMapPanel({ projectId, onClose }: ThinkingMapPanelProps) 
       </div>
 
       {showMarkdown && (
-        <pre className="max-h-80 overflow-auto rounded-[12px] border border-border bg-canvas p-4 text-xs leading-relaxed text-ink-950">
+        <pre className="max-h-80 overflow-auto rounded-[12px] border border-border bg-canvas p-4 font-mono text-xs leading-relaxed text-ink-700">
           {report.markdown}
         </pre>
       )}

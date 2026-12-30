@@ -229,7 +229,8 @@ export function ProjectWorkspacePage() {
           maxLength={200}
           onChange={(e) => setTitleDraft(e.target.value)}
           onBlur={() => void saveTitle(titleDraft)}
-          className="min-w-[240px] flex-1 rounded-[10px] border border-transparent bg-transparent px-1 py-1 text-[26px] font-semibold tracking-tight text-ink-950 hover:border-border focus:border-brand-600 focus:bg-surface focus:outline-none"
+          className="min-w-[240px] flex-1 rounded-[10px] border border-transparent bg-transparent px-1 py-1 text-[28px] font-normal tracking-tight text-ink-950 hover:border-border focus:border-brand-700 focus:bg-surface focus:outline-none"
+          style={{ fontFamily: "var(--font-display)" }}
         />
         {project.status === "archived" && <Badge tone="neutral">Archived</Badge>}
       </div>
