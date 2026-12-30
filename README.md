@@ -6,6 +6,13 @@ Brainstorm is a user-led AI thinking partner built for **CodeSolstice** (Team Me
 
 **Understand → Explore → Challenge → Decide → Execute**
 
+## Live Prototype
+
+- **Web App (Vercel):** https://brainstorm-codesolstice.vercel.app
+- **Backend API (Render + PostgreSQL 18):** https://brainstorm-api-sa6c.onrender.com (`/health`, `/ready`)
+- **Demo access:** Click **Enter demo workspace** on the landing page (no password required; pre-loaded with `[Sample] Campus Textbook Exchange` plus full ability to create new sessions).
+- **Note:** Render's free web service spins down after inactivity (~30–50s cold start on the first request).
+
 ---
 
 ## Screenshots
@@ -140,8 +147,8 @@ npm run build
 
 ## Known Limitations (Honest Status)
 
-- Live OpenAI integration is implemented (`OpenAIProvider`) with Pydantic schema validation and single repair retry, **not yet run against a live API key** in this environment (`OPENAI_API_KEY` not set locally).
-- Live PostgreSQL connection was validated via offline Alembic DDL compilation (`alembic upgrade head --sql` emitting native `UUID`, `JSONB`, `ON DELETE CASCADE`, and `CHECK` constraints), not yet against a provisioned remote Postgres instance.
+- Live OpenAI integration is implemented (`OpenAIProvider`) with Pydantic schema validation and single repair retry, **not yet run against a live API key** (`OPENAI_API_KEY` is currently blank on Render, so the public demo runs in clearly labelled deterministic demo AI mode).
 - `ExecutePanel` supports adding tasks, deleting tasks, and updating task status; inline editing of existing task titles/due dates is API-ready but not yet wired in the UI.
 - Perplexity web research integration and collaborative sharing were intentionally deferred for hackathon scope.
-- Not yet deployed publicly (`gh`, `vercel`, and `render` CLIs are not installed locally — push and connect Render/Vercel using the steps above).
+- Render's free PostgreSQL 18 database expires after 30 days, and the free web service sleeps after inactivity.
+- Vercel GitHub App access is currently restricted for `itsmeanadi/codesolstice`, so Vercel was deployed via CLI; grant repo access in GitHub App settings (`installationId: 86024178`) if you want automatic Git-push redeploys.

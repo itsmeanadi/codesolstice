@@ -12,7 +12,7 @@ Use this as the single progress checklist. Mark items only after implementation 
 ## Engineering foundation
 - [x] Frontend starts locally. *(Verified via `vite build`, `vitest`, and dev server smoke check in Batch 1.)*
 - [x] Backend starts locally. *(Verified via `uvicorn` serving `/health` and `/ready` in Batch 1.)*
-- [ ] PostgreSQL connection works. *(Offline PostgreSQL DDL compiled cleanly via `alembic upgrade head --sql`; live PostgreSQL instance not yet provisioned in this environment.)*
+- [x] PostgreSQL connection works. *(Verified live on Render PostgreSQL 18 via `/ready` and full 5-stage production E2E check.)*
 - [x] Alembic migration applies on empty database. *(Verified upgrade, ORM persistence, UTC timestamps, FK cascade delete, and downgrade on empty SQLite DB; PG DDL verified offline.)*
 - [x] Environment variables validated at startup.
 - [x] `.env.example` exists with placeholders only.
