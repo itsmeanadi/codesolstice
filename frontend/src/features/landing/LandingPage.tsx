@@ -15,6 +15,7 @@ import { BrandMark } from "../../components/ui/BrandMark";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { ApiClientError } from "../../lib/api/client";
+import { listProjects } from "../../lib/api/projects";
 
 const WORKFLOW_STAGES = [
   { key: "understand", label: "Understand", note: "Clarify context" },
@@ -147,7 +148,7 @@ function useScrollProgress(ref: React.RefObject<HTMLElement | null>) {
 }
 
 export function LandingPage() {
-  const { user, demoMode, login, register, loginDemo } = useAuth();
+  const { user, demoMode, aiProvider, login, register, loginDemo } = useAuth();
   const navigate = useNavigate();
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -157,6 +158,7 @@ export function LandingPage() {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [realLoading, setRealLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [demoError, setDemoError] = useState<string | null>(null);
@@ -166,22 +168,51 @@ export function LandingPage() {
   const statementProgress = useScrollProgress(statementRef);
   const securityProgress = useScrollProgress(securityRef);
 
-  async function handlePrimaryWorkspace() {
-    if (user) {
-      navigate("/projects");
-      return;
+  const anyEntryLoading = realLoading || demoLoading;
+
+  async function ensureSession() {
+    if (!user) {
+      await loginDemo();
     }
+  }
+
+  async function handleStartRealSession() {
     setDemoError(null);
     setError(null);
-    setDemoLoading(true);
+    setRealLoading(true);
     try {
-      await loginDemo();
-      navigate("/projects");
+      await ensureSession();
+      setAuthOpen(false);
+      navigate("/projects?new=1");
     } catch (err) {
       const msg =
         err instanceof ApiClientError
           ? err.message
-          : "Demo workspace is unavailable right now. Retry in a moment.";
+          : "Workspace is unavailable right now. Retry in a moment.";
+      setDemoError(msg);
+      setError(msg);
+    } finally {
+      setRealLoading(false);
+    }
+  }
+
+  async function handleExploreDemo() {
+    setDemoError(null);
+    setError(null);
+    setDemoLoading(true);
+    try {
+      await ensureSession();
+      const projects = await listProjects();
+      const sample = projects.find((p) =>
+        p.title.trim().toLowerCase().startsWith("[sample]"),
+      );
+      setAuthOpen(false);
+      navigate(sample ? `/projects/${sample.id}` : "/projects");
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : "Sample demo is unavailable right now. Retry in a moment.";
       setDemoError(msg);
       setError(msg);
     } finally {
@@ -230,15 +261,16 @@ export function LandingPage() {
     }
   }
 
-  const primaryLabel = user ? "Open workspace" : "Open demo workspace";
+  const primaryLabel = "Start real session";
 
   const renderPrimaryButton = (size: "md" | "lg" = "lg", withArrow = true, inverse = false) =>
     user || demoMode ? (
       <Button
         variant={inverse ? "inverse" : "primary"}
         size={size}
-        loading={demoLoading}
-        onClick={() => void handlePrimaryWorkspace()}
+        loading={realLoading}
+        disabled={anyEntryLoading && !realLoading}
+        onClick={() => void handleStartRealSession()}
         className="w-full sm:w-auto"
       >
         {primaryLabel}
@@ -372,9 +404,24 @@ export function LandingPage() {
           </nav>
           <div className="mt-auto space-y-3">
             {renderPrimaryButton("lg", true)}
-            {!user && (
+            {(user || demoMode) && (
               <Button
                 variant="secondary"
+                size="lg"
+                loading={demoLoading}
+                disabled={anyEntryLoading && !demoLoading}
+                onClick={() => {
+                  setMenuOpen(false);
+                  void handleExploreDemo();
+                }}
+                className="w-full"
+              >
+                Explore sample demo
+              </Button>
+            )}
+            {!user && (
+              <Button
+                variant="ghost"
                 size="lg"
                 onClick={() => {
                   setMenuOpen(false);
@@ -433,17 +480,19 @@ export function LandingPage() {
                 ))}
               </ol>
 
-              {/* Primary vs secondary CTA hierarchy */}
+              {/* Dual start options: Real session (no login) vs pre-filled Sample Demo */}
               <div className="dt-enter-d2 mt-6 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">
                 {renderPrimaryButton("lg", true)}
-                {user ? (
+                {user || demoMode ? (
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="lg"
-                    onClick={() => navigate("/settings")}
+                    loading={demoLoading}
+                    disabled={anyEntryLoading && !demoLoading}
+                    onClick={() => void handleExploreDemo()}
                     className="w-full sm:w-auto"
                   >
-                    Account &amp; auth
+                    Explore sample demo
                   </Button>
                 ) : (
                   <Button
@@ -461,10 +510,15 @@ export function LandingPage() {
                 )}
               </div>
 
-              {demoMode && !user && (
-                <p className="dt-enter-d2 mt-3 max-w-[60ch] text-[12.5px] text-ink-500">
-                  No signup required for judges — opens a pre-loaded Campus Textbook Exchange
-                  walkthrough. Real auth uses Argon2id, HttpOnly cookies, and CSRF tokens.
+              {(demoMode || user) && (
+                <p className="dt-enter-d2 mt-3 max-w-[64ch] text-[12.5px] text-ink-500">
+                  Neither option requires login. <span className="font-medium text-ink-700">Real session</span>{" "}
+                  opens a fresh project with all five stages, editing, and Markdown export.{" "}
+                  <span className="font-medium text-ink-700">Sample demo</span> opens the pre-filled
+                  walkthrough.
+                  {aiProvider === "demo"
+                    ? " Server AI is currently in deterministic demo mode."
+                    : " Live OpenAI is active on the server."}
                 </p>
               )}
 
@@ -660,9 +714,9 @@ export function LandingPage() {
                   Auth is skippable here. The stack underneath is real.
                 </h2>
                 <p className="mt-4 max-w-[46ch] text-[15.5px] leading-[1.65] text-[#d0c7cb]">
-                  For judging speed, clicking Open demo workspace skips the login form via a
-                  dedicated demo session route. Full email/password registration, session cookies,
-                  CSRF verification, and per-user database isolation stay active on the backend.
+                  Both Start real session and Explore sample demo skip the login form so judges can
+                  jump straight in. Real email/password registration, HttpOnly cookies, CSRF
+                  verification, and per-user PostgreSQL isolation remain active on the backend.
                 </p>
                 <div className="mt-7 flex flex-wrap gap-3">
                   {renderPrimaryButton("lg", true, true)}
@@ -910,14 +964,24 @@ export function LandingPage() {
         </form>
 
         {demoMode && (
-          <div className="mt-5 border-t border-border pt-4">
+          <div className="mt-5 space-y-2.5 border-t border-border pt-4">
             <Button
               variant="secondary"
-              loading={demoLoading}
-              onClick={() => void handlePrimaryWorkspace()}
+              loading={realLoading}
+              disabled={anyEntryLoading && !realLoading}
+              onClick={() => void handleStartRealSession()}
               className="w-full"
             >
-              Skip sign-in and open demo workspace
+              Skip sign-in and start real session
+            </Button>
+            <Button
+              variant="ghost"
+              loading={demoLoading}
+              disabled={anyEntryLoading && !demoLoading}
+              onClick={() => void handleExploreDemo()}
+              className="w-full"
+            >
+              Explore pre-filled sample demo
             </Button>
           </div>
         )}

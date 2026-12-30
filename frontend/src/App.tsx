@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ActiveProjectProvider } from "./app/providers/ActiveProjectProvider";
 import { AuthProvider, useAuth } from "./app/providers/AuthProvider";
 import { AppShell } from "./components/layout/AppShell";
+import { BrandIntro } from "./components/ui/BrandIntro";
 import { LoadingSkeleton } from "./components/ui/States";
 import { ToastProvider } from "./components/ui/Toast";
 import { HelpPage } from "./features/help/HelpPage";
@@ -31,7 +32,15 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<LandingPage />} />
+      <Route
+        path="/"
+        element={
+          <>
+            <BrandIntro />
+            <LandingPage />
+          </>
+        }
+      />
       <Route
         path="/projects"
         element={

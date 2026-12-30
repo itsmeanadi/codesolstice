@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 
@@ -12,8 +12,13 @@ function jsonRes(body: unknown, status = 200): Response {
 }
 
 describe("Brainstorm auth and project workspace flow", () => {
+  beforeEach(() => {
+    window.sessionStorage.setItem("brainstorm_intro_seen", "1");
+  });
+
   afterEach(() => {
     window.history.pushState({}, "", "/");
+    window.sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -78,14 +83,13 @@ describe("Brainstorm auth and project workspace flow", () => {
 
     render(<App />);
 
-    const demoButtons = await screen.findAllByRole("button", { name: /Open demo workspace/i });
-    await userEvent.click(demoButtons[0]);
+    const realButtons = await screen.findAllByRole("button", { name: /Start real session/i });
+    await userEvent.click(realButtons[0]);
 
     await waitFor(() => {
-      expect(screen.getByText(/A rough idea is enough to begin/i)).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: /New thinking session/i })).toBeInTheDocument();
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /Start thinking/i }));
     await userEvent.type(screen.getByLabelText(/Session title/i), project.title);
     await userEvent.type(
       screen.getByLabelText(/What are you trying to make progress on/i),
@@ -122,7 +126,8 @@ describe("Brainstorm auth and project workspace flow", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: /Open demo workspace/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Start real session/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Explore sample demo/i })).not.toBeInTheDocument();
     });
     expect(screen.getAllByText(/Argon2id/i).length).toBeGreaterThan(0);
   });
@@ -159,6 +164,7 @@ describe("Brainstorm auth and project workspace flow", () => {
 
     await screen.findByText(/AI thinking workspace that challenges your plan/i);
     expect(window.location.pathname).toBe("/");
-    expect(screen.getAllByRole("button", { name: /Open workspace/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /Start real session/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /Explore sample demo/i }).length).toBeGreaterThan(0);
   });
 });

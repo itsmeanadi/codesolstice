@@ -394,6 +394,116 @@
   animation: dt-pulse-travel 3.2s linear infinite;
 }
 
+/* Cinematic brand intro choreography (GPU-friendly, minimal, zero particles) */
+@keyframes bs-intro-dot-appear {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.35);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(1);
+  }
+}
+
+@keyframes bs-intro-dot-muted {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.35);
+  }
+  35% {
+    opacity: 0.35;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0.38;
+    transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(1);
+  }
+}
+
+@keyframes bs-intro-rule {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes bs-intro-wordmark {
+  0% {
+    opacity: 0;
+    transform: translateY(105%);
+    letter-spacing: 0.3em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0%);
+    letter-spacing: 0.16em;
+  }
+}
+
+@keyframes bs-intro-tagline {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+    letter-spacing: 0.05em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.015em;
+  }
+}
+
+@keyframes bs-intro-curtain {
+  0% {
+    opacity: 1;
+    clip-path: inset(0 0 0% 0);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+.bs-intro-dot {
+  animation: bs-intro-dot-appear 820ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.bs-intro-dot-muted {
+  animation: bs-intro-dot-muted 820ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.bs-intro-rule {
+  transform-origin: center;
+  animation: bs-intro-rule 560ms cubic-bezier(0.22, 1, 0.36, 1) 460ms both;
+  will-change: transform, opacity;
+}
+
+.bs-intro-wordmark {
+  animation: bs-intro-wordmark 760ms cubic-bezier(0.22, 1, 0.36, 1) 520ms both;
+  will-change: transform, opacity;
+}
+
+.bs-intro-tagline {
+  animation: bs-intro-tagline 680ms cubic-bezier(0.22, 1, 0.36, 1) 1040ms both;
+  will-change: transform, opacity;
+}
+
+.bs-intro-exit {
+  animation: bs-intro-curtain 540ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+  will-change: clip-path, opacity;
+}
+
 .skip-link {
   position: absolute;
   left: -9999px;

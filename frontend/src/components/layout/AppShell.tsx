@@ -208,7 +208,7 @@ function SidebarContent({
                   {user?.display_name ?? "Workspace"}
                 </p>
                 <p className="truncate text-[12px] text-ink-500">
-                  {user?.is_demo ? "Demo · Auth skipped" : user?.email}
+                  {user?.is_demo ? "No-login session" : user?.email}
                 </p>
               </div>
             </div>
