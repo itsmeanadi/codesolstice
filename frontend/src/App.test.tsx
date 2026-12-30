@@ -1,0 +1,127 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import App from "./App";
+
+function jsonRes(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("Brainstorm auth and project workspace flow", () => {
+  afterEach(() => {
+    window.history.pushState({}, "", "/");
+    vi.restoreAllMocks();
+  });
+
+  it("shows demo login when demo_mode is true and opens a newly created project", async () => {
+    const project = {
+      id: "11111111-1111-1111-1111-111111111111",
+      title: "Campus Textbook Exchange",
+      original_prompt: "Help first-year students trade used textbooks cheaply.",
+      objective: null,
+      status: "understand",
+      context_confirmed: false,
+      stale_stages: [],
+      context_json: {},
+      challenge_state_json: { assumptions: {} },
+      counts: { options: 0, decisions: 0, execution_items: 0, workflow_runs: 0 },
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    const user = {
+      id: "22222222-2222-2222-2222-222222222222",
+      email: "demo@brainstorm.local",
+      display_name: "Demo Thinker",
+      is_demo: true,
+      created_at: new Date().toISOString(),
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url === "/health") {
+        return Promise.resolve(
+          jsonRes({
+            status: "ok",
+            service: "Brainstorm API",
+            environment: "development",
+            demo_mode: true,
+            ai_provider: "demo",
+          }),
+        );
+      }
+      if (url === "/api/v1/me") {
+        return Promise.resolve(
+          jsonRes({ error: { code: "UNAUTHORIZED", message: "Sign in", request_id: "r1" } }, 401),
+        );
+      }
+      if (url === "/api/v1/auth/demo" && method === "POST") {
+        return Promise.resolve(jsonRes(user));
+      }
+      if (url.startsWith("/api/v1/projects") && method === "GET" && !url.includes(project.id)) {
+        return Promise.resolve(jsonRes([]));
+      }
+      if (url === "/api/v1/projects" && method === "POST") {
+        return Promise.resolve(jsonRes(project, 201));
+      }
+      if (url === `/api/v1/projects/${project.id}` && method === "GET") {
+        return Promise.resolve(jsonRes(project));
+      }
+      return Promise.resolve(jsonRes({}, 404));
+    });
+
+    render(<App />);
+
+    const demoBtn = await screen.findByRole("button", { name: /Enter demo workspace/i });
+    await userEvent.click(demoBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/A rough idea is enough to begin/i)).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /Start thinking/i }));
+    await userEvent.type(screen.getByLabelText(/Session title/i), project.title);
+    await userEvent.type(
+      screen.getByLabelText(/What are you trying to make progress on/i),
+      project.original_prompt,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Create session/i }));
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue(project.title)).toBeInTheDocument();
+    });
+    expect(screen.getByText(project.original_prompt)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /1\s*Understand/i })).toBeInTheDocument();
+  });
+
+  it("hides demo login when backend reports demo_mode is false", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url === "/health") {
+        return Promise.resolve(
+          jsonRes({
+            status: "ok",
+            service: "Brainstorm API",
+            environment: "production",
+            demo_mode: false,
+            ai_provider: "openai",
+          }),
+        );
+      }
+      return Promise.resolve(
+        jsonRes({ error: { code: "UNAUTHORIZED", message: "Sign in", request_id: "r1" } }, 401),
+      );
+    });
+
+    render(<App />);
+
+    await screen.findByRole("heading", { name: /Sign in/i });
+    expect(screen.queryByRole("button", { name: /Enter demo workspace/i })).not.toBeInTheDocument();
+  });
+});
